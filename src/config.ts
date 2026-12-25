@@ -9,6 +9,8 @@ export interface Config {
   operator: boolean; card: string; wallet: string;
   boxes: BoxConfig[];
   banners: Banner[];
+  /** Номер набора картинок: по нему один раз убираются устаревшие загруженные баннеры. */
+  art: number;
 }
 const p = (kind: PrizeKind, amount: number, chance: number): Prize => ({ kind, amount, chance });
 const paid = (price: number, k: number): BoxConfig => ({ on: true, price, prizes: [p('STAR', 3 * k, 45), p('GRAM', +(0.1 * k).toFixed(2), 30), p('STAR', 15 * k, 15), p('GRAM', +(0.5 * k).toFixed(2), 10)] });
@@ -23,6 +25,7 @@ export const DEFAULTS: Config = {
     paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
   ],
   banners: [banner(true, 'Приведи кента', 'Получи бесплатную барсетку'), banner(true, 'Кэшбэк в ALFA', 'С каждой покупки'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
+  art: 2,
 };
 
 const KEY = 'menyala-config-v1';
@@ -36,7 +39,12 @@ function upgrade(saved: Config & { usd?: number; buyMarkup?: number; sellMarkup?
 function load(): Config {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Config | null;
-    if (saved?.boxes?.length === DEFAULTS.boxes.length) return { ...structuredClone(DEFAULTS), ...upgrade(saved) };
+    if (saved?.boxes?.length === DEFAULTS.boxes.length) {
+      const next = { ...structuredClone(DEFAULTS), ...upgrade(saved) };
+      // Старая картинка крипты с серым фоном, загруженная через админку, закрывала новую.
+      if (saved.art !== DEFAULTS.art && next.banners[1]) { next.banners[1].image = ''; next.art = DEFAULTS.art; localStorage.setItem(KEY, JSON.stringify(next)); }
+      return next;
+    }
   } catch { /* нет доступа к памяти браузера или запись повреждена */ }
   return structuredClone(DEFAULTS);
 }

@@ -17,6 +17,7 @@ import { CFG, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
+import { preload, Sheet, Top } from './ui';
 import stamp from './art/stamp.webp';
 import { Ava, tgUser, Tutorial } from './tutorial';
 import './fonts.css';
@@ -32,18 +33,12 @@ const clock = (ms: number) => {
   return [h, Math.floor((s % 3600) / 60), s % 60].slice(h ? 0 : 1).map((x) => String(x).padStart(2, '0')).join(':');
 };
 const short = (n: number) => num(n, 4);
+/** Какой кнопке переключателя светиться: подсветка переезжает плавно. */
+const seg = (i: number, count: number) => ({ '--i': Math.max(0, i), '--n': count, '--on': i < 0 ? 0 : 1 }) as CSSProperties;
 
-function Top({ title, back }: { title: string; back?(): void }) {
-  return <header className="top">{back ? <button className="ic" aria-label="Назад" onClick={back}>‹</button> : <span className="ic" />}<strong>{title}</strong><span className="ic" /></header>;
-}
 function Field({ label, unit, children }: { label: string; unit?: ReactNode; children: ReactNode }) {
   return <label className="pl field"><small>{label}</small><span className="row">{children}{unit && <i>{unit}</i>}</span></label>;
 }
-function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
-  return (<div className="backdrop" onClick={onClose}><section className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-    <header className="row"><h2>{title}</h2><button className="ic" aria-label="Закрыть" onClick={onClose}>✕</button></header>{children}</section></div>);
-}
-
 function Start({ go }: { go(): void }) {
   return (<div className="start">
     <div className="hero"><h1 className="neon">МЕНЯЛА</h1><p>обмен по-пацански</p><img src={gang} alt="Пятеро братков: Шнырь, Пацан, Бригадир, Здоровяк и Авторитет" /></div>
@@ -81,8 +76,8 @@ function Swap({ coin, setCoin, start, submit, back }: { coin: Coin; setCoin(c: C
   const hint = addressHint(sell, to);
   const go = () => { feel('tap'); if (n && valid && !down) setAsk(true); };
   return (<><Top title="Обмен" back={back} /><div className="bd">
-    <div className="seg"><button aria-pressed={!sell} onClick={() => { setSell(false); setValue(''); setTo(''); }}>Купить</button><button aria-pressed={sell} onClick={() => { setSell(true); setValue(''); setTo(''); }}>Продать</button></div>
-    <div className="seg">{COINS.map((c) => <button key={c} aria-pressed={coin === c} onClick={() => { feel('tick'); setCoin(c); }}>{c}</button>)}</div>
+    <div className="seg" style={seg(sell ? 1 : 0, 2)}><button aria-pressed={!sell} onClick={() => { setSell(false); setValue(''); setTo(''); }}>Купить</button><button aria-pressed={sell} onClick={() => { setSell(true); setValue(''); setTo(''); }}>Продать</button></div>
+    <div className="seg" style={seg(COINS.indexOf(coin), 2)}>{COINS.map((c) => <button key={c} aria-pressed={coin === c} onClick={() => { feel('tick'); setCoin(c); }}>{c}</button>)}</div>
     <Field label="Отдаёшь" unit={sell ? coin : 'UAH'}><input className="big" inputMode="decimal" placeholder="0" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.,]/g, '').slice(0, 10))} /></Field>
     <div className="pl field"><small>Получаешь</small><span className="row"><span className="big">{sell ? num(uah) : num(amount, coin === 'USDT' ? 2 : 4)}</span><i>{sell ? 'UAH' : coin}</i></span></div>
     <Field label={sell ? 'Куда занести баблос' : 'Куда занести крипту'}><input value={to} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={sell ? 'numeric' : 'text'} placeholder={sell ? 'Номер карты, 16 цифр' : 'Адрес кошелька TON'} aria-invalid={!!hint} onChange={(e) => setTo(sell ? maskCard(e.target.value) : maskTon(e.target.value))} />{valid && <b className="ok">✓</b>}</Field>
@@ -175,7 +170,7 @@ function Stars({ go, back }: { go(n: number, to: string): void; back(): void }) 
     <label className="pl field"><small>Кому занести</small><span className="row"><input value={to} autoCapitalize="none" placeholder="@username" onChange={(e) => setTo(e.target.value.replace(/[^@a-z0-9_]/gi, '').slice(0, 33))} /><button type="button" className="chip" onClick={() => (me ? setTo(`@${me}`) : setNote('Ваш @username подставится внутри Telegram.'))}>Себе</button></span></label>
     {to && !username(to) && <p className="warn sm" role="status">Username: от 5 до 32 символов, латиница, цифры и «_».</p>}
     <Field label="Сколько звёзд" unit="★"><input className="big" inputMode="numeric" placeholder="от 50" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
-    <div className="seg">{[50, 100, 500, 1000].map((x) => <button key={x} aria-pressed={n === x} onClick={() => setCount(String(x))}>{x}</button>)}</div>
+    <div className="seg" style={seg([50, 100, 500, 1000].indexOf(n), 4)}>{[50, 100, 500, 1000].map((x) => <button key={x} aria-pressed={n === x} onClick={() => setCount(String(x))}>{x}</button>)}</div>
     <div className="row dim sm"><span>К оплате {num(uah)} ₴</span><span>Кэшбэк {num(uah * alfaPerUah(), 0)} ALFA</span></div>
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
@@ -209,15 +204,19 @@ function Me({ wallet, order, expired, withdraw, exchange, openOrder, back }: { w
 }
 
 /** Порядок вкладок: куда по меню идём, оттуда и выезжает экран. */
+/** Ссылка из игры (?barsetka) открывает сразу бесплатный бокс. */
+const deep = /[?&]barsetka\b/.test(location.search);
 const ORDER: Record<Screen, number> = { start: 0, home: 1, swap: 2, pay: 3, check: 4, stars: 5, boxes: 6, me: 7 };
 
 function App() {
-  const [screen, setScreen] = useState<Screen>('start');
+  const [screen, setScreen] = useState<Screen>(deep ? 'boxes' : 'start');
+  // target: куда нажали (меню отзывается сразу), screen: что сейчас на экране, пока старый гаснет.
+  const [target, setTarget] = useState<Screen>(deep ? 'boxes' : 'start');
   const [coin, setCoin] = useState<Coin>('USDT');
   const [prefill, setPrefill] = useState('');
   const [order, setOrder] = useState<Order>();
   const [wallet, setWallet] = useState<Wallet>({ alfa: 600, stars: 133, gram: 0, bonus: 1, readyAt: 0, turnover: 0, topUp: 0, topUpDay: '' });
-  const [picked, setPicked] = useState<number>();
+  const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
   const [opening, setOpening] = useState<{ box: number; prize: Prize; n: number }>();
   const [now, setNow] = useState(Date.now());
@@ -225,7 +224,14 @@ function App() {
   const [help, setHelp] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const wait = wallet.readyAt > now ? clock(wallet.readyAt - now) : '';
-  const go = (s: Screen, c?: Coin) => { feel('tick'); setDir(ORDER[s] < ORDER[screen] ? 'left' : 'right'); if (c) setCoin(c); setPrefill(''); setScreen(s); window.scrollTo(0, 0); };
+  const go = (s: Screen, c?: Coin) => { feel('tick'); setDir(ORDER[s] < ORDER[screen] ? 'left' : 'right'); if (c) setCoin(c); setPrefill(''); setTarget(s); };
+  const leaving = target !== screen;
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => { setScreen(target); window.scrollTo(0, 0); }, 160);
+    return () => clearTimeout(t);
+  }, [target, leaving]);
+  useEffect(() => preload([tileHand, tilePendant, coinBase, coinGram, coinUsdt, operator, stamp, ...BOXES.flatMap((b) => [b.art, b.cut])]), []);
   const home = () => go('home');
   const enter = () => { home(); setHelp(true); };
   const canFree = !wait || wallet.bonus > 0;
@@ -257,7 +263,7 @@ function App() {
     return price ? `Ещё раз за ${num(price)} ALFA` : wallet.bonus > 0 ? 'Открыть бонусный' : '';
   };
 
-  if (screen === 'start') return <div className="app"><Start go={enter} /></div>;
+  if (screen === 'start') return <div className={`app ${leaving ? 'leaving' : ''}`}><Start go={enter} /></div>;
   const tabs = [['home', 'Главная'], ['swap', 'Обмен'], ['boxes', 'Фарт']] as const;
   const withNav = screen === 'home' || screen === 'swap' || screen === 'boxes' || screen === 'stars' || screen === 'me';
   const lackNeed = lack === undefined ? 0 : CFG.boxes[lack]!.price - wallet.alfa;
@@ -267,7 +273,7 @@ function App() {
   const box = picked === undefined ? undefined : BOXES[picked]!;
   return (
     <div className="app">
-      <main key={screen} className={`from-${dir}`}>
+      <main key={screen} className={leaving ? 'leaving' : `from-${dir}`}>
         {screen === 'home' ? <Home go={go} wait={wait} bonus={wallet.bonus} />
           : screen === 'swap' ? <Swap coin={coin} setCoin={setCoin} start={prefill} back={home} submit={(o) => { setOrder({ ...o, no: 1047 + Math.floor(Math.random() * 900), deadline: Date.now() + 15 * 60_000, receipt: '', done: false }); go('pay'); }} />
           : screen === 'pay' && order ? <Pay order={order} now={now} back={() => go('swap')} renew={() => go('swap')} sent={(receipt) => { setOrder({ ...order, receipt }); go('check'); }} />
@@ -279,8 +285,8 @@ function App() {
               exchange={() => { const got = Math.floor(wallet.stars * CFG.alfaPerStar); setWallet((w) => ({ ...w, stars: 0, alfa: w.alfa + got })); return `Зачислено ${num(got)} ALFA.`; }} />}
       </main>
       {withNav && <nav className="nav">
-        <div className="pill"><span className="slider" aria-hidden="true" style={{ transform: `translateX(${Math.max(0, tabs.findIndex((t) => t[0] === screen)) * 100}%)`, opacity: tabs.some((t) => t[0] === screen) ? 1 : 0 }} />{tabs.map(([id, label]) => <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}</div>
-        <button className="avabtn" aria-label="Кабинет" aria-current={screen === 'me' ? 'page' : undefined} onClick={() => go('me')}><Ava /></button>
+        <div className="pill"><span className="slider" aria-hidden="true" style={{ transform: `translateX(${Math.max(0, tabs.findIndex((t) => t[0] === target)) * 100}%)`, opacity: tabs.some((t) => t[0] === target) ? 1 : 0 }} />{tabs.map(([id, label]) => <button key={id} aria-current={target === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}</div>
+        <button className="avabtn" aria-label="Кабинет" aria-current={target === 'me' ? 'page' : undefined} onClick={() => go('me')}><Ava /></button>
       </nav>}
       {help && <Tutorial onClose={() => setHelp(false)} />}
       {box && <Sheet title={`${box.name}: ${box.who}`} onClose={() => setPicked(undefined)}>
