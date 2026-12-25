@@ -1,0 +1,48 @@
+/** Всё, что меняет админка. В макете хранится в этом браузере, на сервере будет в базе. */
+export type PrizeKind = 'ALFA' | 'STAR' | 'GRAM';
+export interface Prize { kind: PrizeKind; amount: number; chance: number }
+export interface BoxConfig { on: boolean; price: number; prizes: Prize[] }
+export interface Banner { on: boolean; title: string; text: string; image: string; link: string }
+export interface Config {
+  usdSell: number; usdBuy: number; gramUsd: number; starPrice: number;
+  cashback: number; referral: number; alfaPerStar: number; minWithdraw: number; topUpLimit: number;
+  operator: boolean; card: string; wallet: string;
+  boxes: BoxConfig[];
+  banners: Banner[];
+}
+const p = (kind: PrizeKind, amount: number, chance: number): Prize => ({ kind, amount, chance });
+const paid = (price: number, k: number): BoxConfig => ({ on: true, price, prizes: [p('STAR', 3 * k, 45), p('GRAM', +(0.1 * k).toFixed(2), 30), p('STAR', 15 * k, 15), p('GRAM', +(0.5 * k).toFixed(2), 10)] });
+const banner = (on: boolean, title = '', text = ''): Banner => ({ on, title, text, image: '', link: '' });
+
+export const DEFAULTS: Config = {
+  usdSell: 45.9, usdBuy: 44.1, gramUsd: 0.92, starPrice: 0.82,
+  cashback: 2, referral: 0.5, alfaPerStar: 8.2, minWithdraw: 15, topUpLimit: 500,
+  operator: true, card: '', wallet: '',
+  boxes: [
+    { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('STAR', 1, 10)] },
+    paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
+  ],
+  banners: [banner(true, 'Приведи кента', 'Получи бесплатную барсетку'), banner(true, 'Кэшбэк в ALFA', 'С каждой покупки'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
+};
+
+const KEY = 'menyala-config-v1';
+/** Раньше был один курс доллара и две наценки: переводим сохранённое в два курса, цены не меняются. */
+function upgrade(saved: Config & { usd?: number; buyMarkup?: number; sellMarkup?: number }): Config {
+  const { usd, buyMarkup = 0, sellMarkup = 0, ...rest } = saved;
+  if (!usd || rest.usdSell) return rest;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { ...rest, usdSell: round(usd * (1 + buyMarkup / 100)), usdBuy: round(usd * (1 - sellMarkup / 100)) };
+}
+function load(): Config {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Config | null;
+    if (saved?.boxes?.length === DEFAULTS.boxes.length) return { ...structuredClone(DEFAULTS), ...upgrade(saved) };
+  } catch { /* нет доступа к памяти браузера или запись повреждена */ }
+  return structuredClone(DEFAULTS);
+}
+export const CFG: Config = load();
+/** false — браузер не дал сохранить: настройки живут до перезагрузки. */
+export function saveConfig(next: Config): boolean {
+  Object.assign(CFG, structuredClone(next));
+  try { localStorage.setItem(KEY, JSON.stringify(CFG)); return true; } catch { return false; }
+}
