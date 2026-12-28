@@ -289,3 +289,12 @@ button:active:not(:disabled){transform:scale(.975)}
 .g2.one{grid-template-columns:1fr}
 .app .g2.one .tile img{left:0;right:0;width:100%;object-position:center}
 a.ghost{text-decoration:none}
+/* Прайс слева на плитке звёзд, рука с подвеской справа. */
+.app .g2.one .tile b{left:22px;right:auto;top:16px;bottom:auto;text-align:left}
+.price-list{position:absolute;z-index:2;left:22px;top:58px;width:44%;max-width:210px;display:grid;gap:7px;font:300 16px Onest,sans-serif;color:#f3e6c8;text-shadow:0 1px 3px #000}
+.price-list>span{display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
+/* Как это работает, а при живой заявке её статус. */
+.app:not(.admin) .pl.how{overflow:hidden;width:100%;min-height:138px;justify-content:center;padding:16px 40% 16px 20px;gap:6px}
+.how img{position:absolute;right:6px;bottom:0;height:128px;width:38%;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 6px 6px #000b)}
+.how b{font-size:17px}.how .thin,.how ol{font-weight:300;font-size:14px;line-height:1.35;color:#f3e6c8}
+.how ol{margin:0;padding-left:18px;display:grid;gap:4px}.how li::marker{color:#ffd97a}

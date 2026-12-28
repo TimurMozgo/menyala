@@ -7,6 +7,8 @@ import coinGram from './art/coin_gram.webp';
 import coinUsdt from './art/coin_usdt.webp';
 import tileHand from './art/tile_hand.webp';
 import tilePendant from './art/tile_pendant.webp';
+import bratokCoins from './art/bratok2.webp';
+import bratokLook from './art/bratok3.webp';
 import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
@@ -48,20 +50,25 @@ function Start({ go }: { go(): void }) {
   </div>);
 }
 
-function Home({ go, wait, bonus }: { go(s: Screen, coin?: Coin): void; wait: string; bonus: number }) {
+function Home({ go, wait, bonus, star }: { go(s: Screen, coin?: Coin): void; wait: string; bonus: number; star?: StarOrder }) {
   const { shop, fail } = useShop();
+  const live = star && !['done', 'closed', 'refund'].includes(star.status);
   return (<><Top title="МЕНЯЛА" /><div className="bd">
     <div className={EXCHANGE ? 'g2' : 'g2 one'}>
       {EXCHANGE && <button className="tile" style={{ '--c': '#2f9e74' } as CSSProperties} onClick={() => go('swap')}><b>Крипта</b><span className="coins" aria-hidden="true"><img src={coinBase} alt="" />{[coinGram, coinUsdt].map((c, i) => <span key={c.slice(-24)} className={`coin ${i ? 'front' : 'back'}`}><img src={c} alt="" /><i style={{ maskImage: `url(${c})`, WebkitMaskImage: `url(${c})` }} /></span>)}</span></button>}
-      <button className="tile" style={{ '--c': '#c9992e' } as CSSProperties} onClick={() => go('stars')}><b>Звёзды</b><span className="swing" aria-hidden="true"><img src={tileHand} alt="" /><img className="pendant" src={tilePendant} alt="" /></span></button>
+      <button className="tile" style={{ '--c': '#c9992e' } as CSSProperties} onClick={() => go('stars')}><b>Звёзды</b>{!EXCHANGE && <span className="price-list">{[50, 100, 500].map((n) => <span key={n}><span>{n} ★</span><span>{shop ? num(Math.ceil(Math.round(n * shop.starUsd * 1e6) / 1e4) / 100) : '…'} USDT</span></span>)}</span>}<span className="swing" aria-hidden="true"><img src={tileHand} alt="" /><img className="pendant" src={tilePendant} alt="" /></span></button>
     </div>
     {CFG.boxes[0]!.on && <button className="free" onClick={() => go('boxes')}><span><b>Бесплатный бокс</b><small>{wait ? (bonus ? `Бонусных открытий: ${bonus}` : `Снова через ${wait}`) : 'Открыть сейчас'}</small></span><img src={BOXES[0]!.cut} alt="" /></button>}
     {EXCHANGE ? <section className="pl rates" aria-label="Курс сейчас">
       <div className="rate dim"><span>Курс</span><span>Купить</span><span>Продать</span></div>
       {COINS.map((c) => <button key={c} className="rate" onClick={() => go('swap', c)}><b>{c}</b><span>{num(rate(c, false))} ₴</span><span>{num(rate(c, true))} ₴</span></button>)}
-    </section> : <section className="pl rates" aria-label="Цена звёзд">
-      <div className="rate dim"><span>Звёзды</span><span>Цена</span><span>Сеть</span></div>
-      {[50, 100, 500].map((n) => <button key={n} className="rate" onClick={() => go('stars')}><b>{n} ★</b><span>{shop ? num(Math.ceil(Math.round(n * shop.starUsd * 1e6) / 1e4) / 100) : '…'} USDT</span><span>TON</span></button>)}
+    </section> : live ? <button className="pl how" onClick={() => go('starpay')}>
+      <img src={bratokLook} alt="" />
+      <b>Заявка №{star.no}</b><span className="money">{STATUS[star.status]}</span><span className="thin">{num(star.stars)} ★ для @{star.username}</span><span className="thin">Нажми, чтобы открыть</span>
+    </button> : <section className="pl how" aria-label="Как это работает">
+      <img src={bratokCoins} alt="" />
+      <b>Как это работает</b>
+      <ol><li>Выбери, сколько звёзд и кому</li><li>Переведи USDT в сети TON</li><li>Оператор занесёт звёзды</li></ol>
     </section>}
     {!EXCHANGE ? <div className="pl row"><span className={shop?.operator ? 'ok' : 'dim'}>● {shop?.operator ? 'Оператор на связи' : shop ? 'Оператор отошёл, приём закрыт' : fail || 'Узнаём, на месте ли оператор'}</span></div> : <div className="pl row"><span className={CFG.operator ? 'ok' : 'dim'}>● {CFG.operator ? 'Оператор на связи' : 'Оператор отошёл, заявка подождёт'}</span><span className="dim">Сеть TON</span></div>}
   </div></>);
@@ -258,7 +265,7 @@ function App() {
   return (
     <div className="app">
       <main key={screen} className={leaving ? 'leaving' : `from-${dir}`}>
-        {screen === 'home' ? <Home go={go} wait={wait} bonus={wallet.bonus} />
+        {screen === 'home' ? <Home go={go} wait={wait} bonus={wallet.bonus} star={star} />
           : screen === 'swap' ? <Swap coin={coin} setCoin={setCoin} start={prefill} back={home} submit={(o) => { setOrder({ ...o, no: 1047 + Math.floor(Math.random() * 900), deadline: Date.now() + 15 * 60_000, receipt: '', done: false }); go('pay'); }} />
           : screen === 'pay' && order ? <Pay order={order} now={now} back={() => go('swap')} renew={() => go('swap')} sent={(receipt) => { setOrder({ ...order, receipt }); go('check'); }} />
           : screen === 'check' && order ? <Check order={order} confirm={confirm} home={home} />
