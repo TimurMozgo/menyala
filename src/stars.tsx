@@ -3,6 +3,7 @@ import operator from './art/op.webp';
 import stamp from './art/stamp.webp';
 import tileStar from './art/tile_star.webp';
 import { username } from './check';
+import { ALFA_PER_BOUGHT_STAR } from './config';
 import { num } from './data';
 import { feel, playWin } from './fx';
 import { cancelOrder, createOrder, DEMO, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
@@ -16,7 +17,11 @@ export const starsLink = query.has('stars');
 
 const ID = 'menyala-star-order';
 export const savedOrder = () => { try { return localStorage.getItem(ID) ?? ''; } catch { return ''; } };
-const remember = (id: string) => { try { localStorage.setItem(ID, id); } catch { /* заявка видна, пока открыта страница */ } };
+/** Заявки этого браузера, за которые ALFA ещё не начислены. */
+const OPEN = 'menyala-star-open';
+export const openOrders = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN) ?? '[]'); } catch { return []; } };
+export const settleOrder = (id: string) => { try { localStorage.setItem(OPEN, JSON.stringify(openOrders().filter((x) => x !== id))); } catch { /* приватный режим */ } };
+const remember = (id: string) => { try { localStorage.setItem(ID, id); localStorage.setItem(OPEN, JSON.stringify([...openOrders(), id].slice(-20))); } catch { /* заявка видна, пока открыта страница */ } };
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.');
 const USDT = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 
@@ -33,11 +38,11 @@ export function useShop() {
   return { shop, fail };
 }
 
-export function BuyStars({ back, made }: { back(): void; made(o: StarOrder): void }) {
+export function BuyStars({ start, back, made }: { start: string; back(): void; made(o: StarOrder): void }) {
   const { shop, fail } = useShop();
   const me: string = tg()?.initDataUnsafe?.user?.username ?? '';
   const [to, setTo] = useState((query.get('to') ?? '').replace(/[^@a-z0-9_]/gi, '').slice(0, 33));
-  const [count, setCount] = useState((query.get('stars') ?? '').replace(/\D/g, '').slice(0, 6) || '100');
+  const [count, setCount] = useState(start || (query.get('stars') ?? '').replace(/\D/g, '').slice(0, 6) || '100');
   const [note, setNote] = useState('');
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,7 +67,7 @@ export function BuyStars({ back, made }: { back(): void; made(o: StarOrder): voi
     {to && !username(to) && <p className="warn sm" role="status">Username: от 5 до 32 символов, латиница, цифры и «_».</p>}
     <label className="pl field"><small>Сколько звёзд</small><span className="row"><input className="big" inputMode="numeric" placeholder="от 50" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 6))} /><i>★</i></span></label>
     <div className="seg" style={{ '--i': Math.max(0, quick.indexOf(n)), '--n': 4, '--on': quick.includes(n) ? 1 : 0 } as CSSProperties}>{quick.map((x) => <button key={x} aria-pressed={n === x} onClick={() => setCount(String(x))}>{x}</button>)}</div>
-    <div className="row dim sm"><span>К оплате ≈ {num(cost)} USDT</span><span>Сеть TON</span></div>
+    <div className="row dim sm"><span>К оплате ≈ {num(cost)} USDT</span><span>Кэшбэк {num(n * ALFA_PER_BOUGHT_STAR, 0)} ALFA</span></div>
     {shop && !shop.operator && <p className="note" role="status">Оператор отошёл, заявки пока не принимаем. Загляните позже.</p>}
     {(note || fail) && <p className="note" role="status">{note || fail}</p>}
     <div className="sp" />

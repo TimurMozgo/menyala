@@ -1,6 +1,8 @@
 /** Всё, что меняет админка. В макете хранится в этом браузере, на сервере будет в базе. */
 /** Обмен гривны, USDT и GRAM скрыт, код на месте. true возвращает его на экран. */
 export const EXCHANGE: boolean = false;
+/** Кэшбэк: за каждую купленную звезду столько ALFA. ALFA тратятся только в боксах. */
+export const ALFA_PER_BOUGHT_STAR = 5;
 export type PrizeKind = 'ALFA' | 'STAR' | 'GRAM';
 export interface Prize { kind: PrizeKind; amount: number; chance: number }
 export interface BoxConfig { on: boolean; price: number; prizes: Prize[] }
@@ -13,9 +15,12 @@ export interface Config {
   banners: Banner[];
   /** Номер набора картинок: по нему один раз убираются устаревшие загруженные баннеры. */
   art: number;
+  /** Номер правил боксов: при смене сохранённые в браузере шансы заменяются новыми, остальное остаётся. */
+  rules?: number;
 }
 const p = (kind: PrizeKind, amount: number, chance: number): Prize => ({ kind, amount, chance });
-const paid = (price: number, k: number): BoxConfig => ({ on: true, price, prizes: [p('STAR', 3 * k, 45), p('GRAM', +(0.1 * k).toFixed(2), 30), p('STAR', 15 * k, 15), p('GRAM', +(0.5 * k).toFixed(2), 10)] });
+/** Бокс в среднем возвращает k звёзд за k*100 ALFA, то есть 5 звёзд с каждых 100 купленных. ALFA внутри приза считается по той же цене. */
+const paid = (price: number, k: number): BoxConfig => ({ on: true, price, prizes: [p('ALFA', 20 * k, 50), p('STAR', k, 40), p('STAR', 5 * k, 10)] });
 const banner = (on: boolean, title = '', text = ''): Banner => ({ on, title, text, image: '', link: '' });
 
 export const DEFAULTS: Config = {
@@ -23,11 +28,12 @@ export const DEFAULTS: Config = {
   cashback: 2, referral: 0.5, alfaPerStar: 8.2, minWithdraw: 15, topUpLimit: 500,
   operator: true, card: '', wallet: '',
   boxes: [
-    { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('STAR', 1, 10)] },
+    { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('ALFA', 10, 10)] },
     paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
   ],
-  banners: [banner(EXCHANGE, 'Приведи кента', 'Получи бесплатную барсетку'), banner(EXCHANGE, 'Кэшбэк в ALFA', 'С каждой покупки'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
+  banners: [banner(EXCHANGE, 'Приведи кента', 'Получи бесплатную барсетку'), banner(true, 'Кэшбэк в ALFA', 'За каждую звезду'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
   art: 2,
+  rules: 2,
 };
 
 const KEY = 'menyala-config-v1';
@@ -43,6 +49,7 @@ function load(): Config {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Config | null;
     if (saved?.boxes?.length === DEFAULTS.boxes.length) {
       const next = { ...structuredClone(DEFAULTS), ...upgrade(saved) };
+      if (saved.rules !== DEFAULTS.rules) { next.boxes = structuredClone(DEFAULTS.boxes); next.rules = DEFAULTS.rules; }
       // Старая картинка крипты с серым фоном, загруженная через админку, закрывала новую.
       if (saved.art !== DEFAULTS.art && next.banners[1]) { next.banners[1].image = ''; next.art = DEFAULTS.art; localStorage.setItem(KEY, JSON.stringify(next)); }
       return next;

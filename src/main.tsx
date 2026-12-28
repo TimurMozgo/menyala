@@ -14,10 +14,10 @@ import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
 import { getOrder, StarOrder, STATUS } from './server';
-import { BuyStars, savedOrder, StarOrderScreen, starsLink, useShop } from './stars';
+import { BuyStars, openOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
-import { CFG, EXCHANGE, Prize } from './config';
+import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
@@ -29,7 +29,11 @@ import './app.css';
 
 type Screen = 'start' | 'home' | 'swap' | 'pay' | 'check' | 'boxes' | 'stars' | 'starpay' | 'me';
 interface Order { no: number; sell: boolean; coin: Coin; uah: number; amount: number; to: string; rate: number; deadline: number; receipt: string; done: boolean }
-interface Wallet { alfa: number; stars: number; gram: number; bonus: number; readyAt: number; turnover: number; topUp: number; topUpDay: string }
+interface Wallet { alfa: number; stars: number; gram: number; bonus: number; readyAt: number; turnover: number; topUp: number; topUpDay: string; paid?: string[] }
+/** Кошелёк пробы живёт в этом браузере; в боевой версии баланс считает сервер. */
+const WALLET = 'menyala-wallet-v2';
+const EMPTY: Wallet = { alfa: 0, stars: 0, gram: 0, bonus: 0, readyAt: 0, turnover: 0, topUp: 0, topUpDay: '', paid: [] };
+const loadWallet = (): Wallet => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(WALLET) ?? '{}') }; } catch { return EMPTY; } };
 const tg = () => (window as any).Telegram?.WebApp;
 const today = () => new Date().toDateString();
 const clock = (ms: number) => {
@@ -173,7 +177,7 @@ function Me({ wallet, star, openStar, order, expired, withdraw, exchange, openOr
   return (<><Top title="Мой кабинет" back={back} /><div className="bd">
     <div className="pl">
       <div className="row start-row"><Ava /><b>{tgUser()?.first_name ?? 'Гость'}</b></div>
-      <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно, {short(wallet.gram)} GRAM</div></div>
+      <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно{EXCHANGE && `, ${short(wallet.gram)} GRAM`}</div></div>
       <div className="chain" role="img" aria-label={`Уровень ${level} из 5`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 20}% 0 0)` }} /></div>
       <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{EXCHANGE && level < 5 && `. До следующего обменяй ${num(LEVELS[level]! - wallet.turnover, 0)} ₴`}</div>
     </div>
@@ -204,12 +208,23 @@ function App() {
   const [coin, setCoin] = useState<Coin>('USDT');
   const [prefill, setPrefill] = useState('');
   const [order, setOrder] = useState<Order>();
-  const [wallet, setWallet] = useState<Wallet>({ alfa: 600, stars: 133, gram: 0, bonus: 1, readyAt: 0, turnover: 0, topUp: 0, topUpDay: '' });
+  const [wallet, setWallet] = useState<Wallet>(loadWallet);
+  useEffect(() => { try { localStorage.setItem(WALLET, JSON.stringify(wallet)); } catch { /* приватный режим */ } }, [wallet]);
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
   const [opening, setOpening] = useState<{ box: number; prize: Prize; n: number }>();
   const [star, setStar] = useState<StarOrder>();
   useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
+  // Выданный заказ приносит кэшбэк один раз: номер заявки запоминается вместе с балансом.
+  useEffect(() => {
+    const check = () => openOrders().forEach((id) => void getOrder(id).then((o) => {
+      if (o.status === 'done') setWallet((w) => (w.paid?.includes(id) ? w : { ...w, alfa: w.alfa + o.stars * ALFA_PER_BOUGHT_STAR, paid: [...(w.paid ?? []), id].slice(-50) }));
+      if (o.status === 'done' || o.status === 'refund') settleOrder(id);
+    }, () => {}));
+    check();
+    const t = setInterval(check, 15_000);
+    return () => clearInterval(t);
+  }, [target]);
   const [now, setNow] = useState(Date.now());
   const [dir, setDir] = useState<'right' | 'left'>('right');
   const [help, setHelp] = useState(false);
@@ -270,7 +285,7 @@ function App() {
           : screen === 'pay' && order ? <Pay order={order} now={now} back={() => go('swap')} renew={() => go('swap')} sent={(receipt) => { setOrder({ ...order, receipt }); go('check'); }} />
           : screen === 'check' && order ? <Check order={order} confirm={confirm} home={home} />
           : screen === 'boxes' ? <Boxes wallet={wallet} wait={wait} pick={setPicked} back={home} />
-          : screen === 'stars' ? <BuyStars back={home} made={(o) => { setStar(o); go('starpay'); }} />
+          : screen === 'stars' ? <BuyStars start={prefill} back={home} made={(o) => { setStar(o); go('starpay'); }} />
           : screen === 'starpay' && star ? <StarOrderScreen key={star.id} start={star} now={now} home={home} again={() => go('stars')} />
           : <Me wallet={wallet} star={star} openStar={() => go('starpay')} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
               withdraw={() => { const sum = giftSet(wallet.stars).reduce((a, b) => a + b, 0); setWallet((w) => ({ ...w, stars: w.stars - sum })); return `Макет: в настоящем боте придут подарки на ${sum} ★.`; }}
@@ -289,7 +304,9 @@ function App() {
       {lack !== undefined && lackNeed > 0 && <Sheet title={`Не хватает ${num(lackNeed)} ALFA`} onClose={() => setLack(undefined)}>
         {EXCHANGE && alfaPerUah() > 0 && <><p>Обменяйте ещё на {num(Math.ceil(lackNeed / alfaPerUah()))} ₴, и они ваши.</p>
           <button className="gold" onClick={() => { const uah = String(Math.ceil(lackNeed / alfaPerUah())); setLack(undefined); go('swap'); setPrefill(uah); }}>Обменять</button></>}
-        {lackStars <= leftToday
+        {!EXCHANGE ? <><p>Купите ещё {num(Math.max(50, Math.ceil(lackNeed / ALFA_PER_BOUGHT_STAR)), 0)} ★, и ALFA хватит.</p>
+          <button className="gold" onClick={() => { const n = String(Math.max(50, Math.ceil(lackNeed / ALFA_PER_BOUGHT_STAR))); setLack(undefined); go('stars'); setPrefill(n); }}>Купить звёзды</button></>
+        : lackStars <= leftToday
           ? <button className="ghost" onClick={() => { setWallet((w) => ({ ...w, alfa: w.alfa + lackNeed, topUp: (w.topUpDay === today() ? w.topUp : 0) + lackStars, topUpDay: today() })); setPicked(lack); setLack(undefined); }}>Доплатить {num(lackStars)} ★ (макет)</button>
           : <p className="dim sm">Доплата звёздами: сегодня не больше {num(leftToday)} ★, а нужно {num(lackStars)} ★.</p>}
         {cheaper !== undefined && <button className="ghost" onClick={() => { setLack(undefined); setPicked(cheaper); }}>Открыть бокс подешевле</button>}
