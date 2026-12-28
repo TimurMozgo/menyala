@@ -13,6 +13,7 @@ export interface Config {
   operator: boolean; card: string; wallet: string;
   boxes: BoxConfig[];
   banners: Banner[];
+  ads: number;
   /** Номер набора картинок: по нему один раз убираются устаревшие загруженные баннеры. */
   art: number;
   /** Номер правил боксов: при смене сохранённые в браузере шансы заменяются новыми, остальное остаётся. */
@@ -31,7 +32,8 @@ export const DEFAULTS: Config = {
     { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('ALFA', 10, 10)] },
     paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
   ],
-  banners: [banner(EXCHANGE, 'Приведи кента', 'Получи бесплатную барсетку'), banner(true, 'Кэшбэк в ALFA', 'За каждую звезду'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
+  banners: [banner(true, 'Кэшбэк в ALFA', 'За каждую звезду'), banner(true, 'Игра «Братва»', 'Наш проект'), banner(true, 'TinellHub', 'Наш проект'), banner(true, 'Барахолка', 'Наш проект'), banner(true, 'Ваша реклама', 'Место свободно')],
+  ads: 1,
   art: 2,
   rules: 2,
 };
@@ -50,6 +52,8 @@ function load(): Config {
     if (saved?.boxes?.length === DEFAULTS.boxes.length) {
       const next = { ...structuredClone(DEFAULTS), ...upgrade(saved) };
       if (saved.rules !== DEFAULTS.rules) { next.boxes = structuredClone(DEFAULTS.boxes); next.rules = DEFAULTS.rules; }
+      // Набор баннеров сменился: старый, сохранённый в браузере, заменяем.
+      if (saved.ads !== DEFAULTS.ads) { next.banners = structuredClone(DEFAULTS.banners); next.ads = DEFAULTS.ads; }
       // Старая картинка крипты с серым фоном, загруженная через админку, закрывала новую.
       if (saved.art !== DEFAULTS.art && next.banners[1]) { next.banners[1].image = ''; next.art = DEFAULTS.art; localStorage.setItem(KEY, JSON.stringify(next)); }
       return next;

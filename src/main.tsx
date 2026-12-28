@@ -81,9 +81,7 @@ function Home({ go, wait, bonus, star }: { go(s: Screen, coin?: Coin): void; wai
       <b>Как это работает</b>
       <ol><li>Выбери, сколько звёзд и кому</li><li>Переведи USDT в сети TON</li><li>Оператор занесёт звёзды</li></ol>
     </section>}
-    {!EXCHANGE && <section className="loot" aria-label="Боксы за ALFA">
-      {BOXES.map((b, i) => (i > 0 && CFG.boxes[i]!.on ? <button key={b.name} style={{ '--c': b.color } as CSSProperties} onClick={() => go('boxes')}><img src={b.cut} alt="" /><b>{b.name}</b><small>{num(CFG.boxes[i]!.price)} ALFA</small></button> : null))}
-    </section>}
+    {!EXCHANGE && <Carousel />}
     {!EXCHANGE ? <div className="pl row"><span className={shop?.operator ? 'ok' : 'dim'}>● {shop?.operator ? 'Оператор на связи' : shop ? 'Оператор отошёл, приём закрыт' : fail || 'Узнаём, на месте ли оператор'}</span></div> : <div className="pl row"><span className={CFG.operator ? 'ok' : 'dim'}>● {CFG.operator ? 'Оператор на связи' : 'Оператор отошёл, заявка подождёт'}</span><span className="dim">Сеть TON</span></div>}
   </div></>);
 }
