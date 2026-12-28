@@ -1,4 +1,6 @@
 /** Всё, что меняет админка. В макете хранится в этом браузере, на сервере будет в базе. */
+/** Обмен гривны, USDT и GRAM скрыт, код на месте. true возвращает его на экран. */
+export const EXCHANGE: boolean = false;
 export type PrizeKind = 'ALFA' | 'STAR' | 'GRAM';
 export interface Prize { kind: PrizeKind; amount: number; chance: number }
 export interface BoxConfig { on: boolean; price: number; prizes: Prize[] }
@@ -24,7 +26,7 @@ export const DEFAULTS: Config = {
     { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('STAR', 1, 10)] },
     paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
   ],
-  banners: [banner(true, 'Приведи кента', 'Получи бесплатную барсетку'), banner(true, 'Кэшбэк в ALFA', 'С каждой покупки'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
+  banners: [banner(EXCHANGE, 'Приведи кента', 'Получи бесплатную барсетку'), banner(EXCHANGE, 'Кэшбэк в ALFA', 'С каждой покупки'), banner(true, 'Звёзды Telegram', 'Себе или другу'), banner(false), banner(false)],
   art: 2,
 };
 

@@ -284,3 +284,8 @@ button:active:not(:disabled){transform:scale(.975)}
 .vs{display:flex;justify-content:space-around;align-items:center;text-align:center;font:700 26px Oswald,sans-serif}.vs small{display:block;font:400 12px Onest,sans-serif}
 .shake{animation:shake .12s linear infinite}@keyframes shake{25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
 @media (prefers-reduced-motion:reduce){main,main.from-right,main.from-left,.nav,.shake,.tut,.tuttext h2,.tuttext p{animation:none;transition:none}.seg::before,.sheet,.backdrop{transition:none}}
+
+/* Обмен скрыт: плитка звёзд одна на всю ширину. */
+.g2.one{grid-template-columns:1fr}
+.app .g2.one .tile img{left:0;right:0;width:100%;object-position:center}
+a.ghost{text-decoration:none}

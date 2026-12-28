@@ -5,15 +5,17 @@ import operator from './art/op.webp';
 import coinBase from './art/coin_base.webp';
 import coinGram from './art/coin_gram.webp';
 import coinUsdt from './art/coin_usdt.webp';
-import tileStar from './art/tile_star.webp';
 import tileHand from './art/tile_hand.webp';
 import tilePendant from './art/tile_pendant.webp';
 import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
+import { Operator } from './operator';
+import { getOrder, StarOrder, STATUS } from './server';
+import { BuyStars, savedOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
-import { addressHint, cardNumber, maskCard, maskTon, tonAddress, username } from './check';
-import { CFG, Prize } from './config';
+import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
+import { CFG, EXCHANGE, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
@@ -23,7 +25,7 @@ import { Ava, tgUser, Tutorial } from './tutorial';
 import './fonts.css';
 import './app.css';
 
-type Screen = 'start' | 'home' | 'swap' | 'pay' | 'check' | 'boxes' | 'stars' | 'me';
+type Screen = 'start' | 'home' | 'swap' | 'pay' | 'check' | 'boxes' | 'stars' | 'starpay' | 'me';
 interface Order { no: number; sell: boolean; coin: Coin; uah: number; amount: number; to: string; rate: number; deadline: number; receipt: string; done: boolean }
 interface Wallet { alfa: number; stars: number; gram: number; bonus: number; readyAt: number; turnover: number; topUp: number; topUpDay: string }
 const tg = () => (window as any).Telegram?.WebApp;
@@ -47,17 +49,21 @@ function Start({ go }: { go(): void }) {
 }
 
 function Home({ go, wait, bonus }: { go(s: Screen, coin?: Coin): void; wait: string; bonus: number }) {
+  const { shop, fail } = useShop();
   return (<><Top title="МЕНЯЛА" /><div className="bd">
-    <div className="g2">
-      <button className="tile" style={{ '--c': '#2f9e74' } as CSSProperties} onClick={() => go('swap')}><b>Крипта</b><span className="coins" aria-hidden="true"><img src={coinBase} alt="" />{[coinGram, coinUsdt].map((c, i) => <span key={c.slice(-24)} className={`coin ${i ? 'front' : 'back'}`}><img src={c} alt="" /><i style={{ maskImage: `url(${c})`, WebkitMaskImage: `url(${c})` }} /></span>)}</span></button>
+    <div className={EXCHANGE ? 'g2' : 'g2 one'}>
+      {EXCHANGE && <button className="tile" style={{ '--c': '#2f9e74' } as CSSProperties} onClick={() => go('swap')}><b>Крипта</b><span className="coins" aria-hidden="true"><img src={coinBase} alt="" />{[coinGram, coinUsdt].map((c, i) => <span key={c.slice(-24)} className={`coin ${i ? 'front' : 'back'}`}><img src={c} alt="" /><i style={{ maskImage: `url(${c})`, WebkitMaskImage: `url(${c})` }} /></span>)}</span></button>}
       <button className="tile" style={{ '--c': '#c9992e' } as CSSProperties} onClick={() => go('stars')}><b>Звёзды</b><span className="swing" aria-hidden="true"><img src={tileHand} alt="" /><img className="pendant" src={tilePendant} alt="" /></span></button>
     </div>
     {CFG.boxes[0]!.on && <button className="free" onClick={() => go('boxes')}><span><b>Бесплатный бокс</b><small>{wait ? (bonus ? `Бонусных открытий: ${bonus}` : `Снова через ${wait}`) : 'Открыть сейчас'}</small></span><img src={BOXES[0]!.cut} alt="" /></button>}
-    <section className="pl rates" aria-label="Курс сейчас">
+    {EXCHANGE ? <section className="pl rates" aria-label="Курс сейчас">
       <div className="rate dim"><span>Курс</span><span>Купить</span><span>Продать</span></div>
       {COINS.map((c) => <button key={c} className="rate" onClick={() => go('swap', c)}><b>{c}</b><span>{num(rate(c, false))} ₴</span><span>{num(rate(c, true))} ₴</span></button>)}
-    </section>
-    <div className="pl row"><span className={CFG.operator ? 'ok' : 'dim'}>● {CFG.operator ? 'Оператор на связи' : 'Оператор отошёл, заявка подождёт'}</span><span className="dim">Сеть TON</span></div>
+    </section> : <section className="pl rates" aria-label="Цена звёзд">
+      <div className="rate dim"><span>Звёзды</span><span>Цена</span><span>Сеть</span></div>
+      {[50, 100, 500].map((n) => <button key={n} className="rate" onClick={() => go('stars')}><b>{n} ★</b><span>{shop ? num(Math.ceil(Math.round(n * shop.starUsd * 1e6) / 1e4) / 100) : '…'} USDT</span><span>TON</span></button>)}
+    </section>}
+    {!EXCHANGE ? <div className="pl row"><span className={shop?.operator ? 'ok' : 'dim'}>● {shop?.operator ? 'Оператор на связи' : shop ? 'Оператор отошёл, приём закрыт' : fail || 'Узнаём, на месте ли оператор'}</span></div> : <div className="pl row"><span className={CFG.operator ? 'ok' : 'dim'}>● {CFG.operator ? 'Оператор на связи' : 'Оператор отошёл, заявка подождёт'}</span><span className="dim">Сеть TON</span></div>}
   </div></>);
 }
 
@@ -141,6 +147,7 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   const price = (i: number) => (CFG.boxes[i]!.price ? `${num(CFG.boxes[i]!.price)} ALFA` : wait ? (wallet.bonus ? `Бонус: ${wallet.bonus}` : wait) : 'Даром');
   const on = BOXES.map((b, i) => ({ b, i })).filter((x) => CFG.boxes[x.i]!.on);
   return (<><Top title="Боксы" back={back} /><div className="bd">
+    {!EXCHANGE && <p className="note">Демо: ALFA и призы пока не настоящие.</p>}
     <div className="row sm"><span className="dim">Выбирай, что вскрываем</span><b className="money">{num(wallet.alfa)} ALFA</b></div>
     <div className="g2">{on.map(({ b, i }) => (
       <button key={i} className={`card ${i === 4 ? 'wide' : ''}`} style={{ '--c': b.color } as CSSProperties} onClick={() => { feel('tap'); pick(i); }}>
@@ -150,36 +157,7 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   </div></>);
 }
 
-function Stars({ go, back }: { go(n: number, to: string): void; back(): void }) {
-  const me: string = tg()?.initDataUnsafe?.user?.username ?? '';
-  const [to, setTo] = useState('');
-  const [count, setCount] = useState('100');
-  const [note, setNote] = useState('');
-  useEffect(() => setNote(''), [to, count]);
-  const n = Number(count) || 0, uah = n * CFG.starPrice;
-  const submit = () => {
-    feel('tap');
-    go(n, to.trim());
-    setNote('Это макет: заявка никуда не отправлена.');
-  };
-  return (<><Top title="Звёзды Telegram" back={back} /><div className="bd">
-    <div className="starhead">
-      <p className="paper"><b>1 ★ = {num(CFG.starPrice)} ₴</b>Подгони себе или корешу</p>
-      <img className="bigstar" src={tileStar} alt="" />
-    </div>
-    <label className="pl field"><small>Кому занести</small><span className="row"><input value={to} autoCapitalize="none" placeholder="@username" onChange={(e) => setTo(e.target.value.replace(/[^@a-z0-9_]/gi, '').slice(0, 33))} /><button type="button" className="chip" onClick={() => (me ? setTo(`@${me}`) : setNote('Ваш @username подставится внутри Telegram.'))}>Себе</button></span></label>
-    {to && !username(to) && <p className="warn sm" role="status">Username: от 5 до 32 символов, латиница, цифры и «_».</p>}
-    <Field label="Сколько звёзд" unit="★"><input className="big" inputMode="numeric" placeholder="от 50" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
-    <div className="seg" style={seg([50, 100, 500, 1000].indexOf(n), 4)}>{[50, 100, 500, 1000].map((x) => <button key={x} aria-pressed={n === x} onClick={() => setCount(String(x))}>{x}</button>)}</div>
-    <div className="row dim sm"><span>К оплате {num(uah)} ₴</span><span>Кэшбэк {num(uah * alfaPerUah(), 0)} ALFA</span></div>
-    {note && <p className="note" role="status">{note}</p>}
-    <div className="sp" />
-    {count && n < 50 && <p className="warn sm" role="status">Минимум 50 звёзд.</p>}
-    <button className="gold" disabled={!username(to) || n < 50} onClick={submit}>Купить за {num(uah)} ₴</button>
-  </div></>);
-}
-
-function Me({ wallet, order, expired, withdraw, exchange, openOrder, back }: { wallet: Wallet; order?: Order; expired: boolean; withdraw(): string; exchange(): string; openOrder(): void; back(): void }) {
+function Me({ wallet, star, openStar, order, expired, withdraw, exchange, openOrder, back }: { wallet: Wallet; star?: StarOrder; openStar(): void; order?: Order; expired: boolean; withdraw(): string; exchange(): string; openOrder(): void; back(): void }) {
   const [note, setNote] = useState('');
   const [mute, setMute] = useState(isMuted());
   const gifts = wallet.stars >= CFG.minWithdraw ? giftSet(wallet.stars) : [], total = gifts.reduce((a, b) => a + b, 0);
@@ -190,10 +168,12 @@ function Me({ wallet, order, expired, withdraw, exchange, openOrder, back }: { w
       <div className="row start-row"><Ava /><b>{tgUser()?.first_name ?? 'Гость'}</b></div>
       <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно, {short(wallet.gram)} GRAM</div></div>
       <div className="chain" role="img" aria-label={`Уровень ${level} из 5`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 20}% 0 0)` }} /></div>
-      <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{level < 5 && `. До следующего обменяй ${num(LEVELS[level]! - wallet.turnover, 0)} ₴`}</div>
+      <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{EXCHANGE && level < 5 && `. До следующего обменяй ${num(LEVELS[level]! - wallet.turnover, 0)} ₴`}</div>
     </div>
-    <div className="pl"><b>Приведи кента</b><div className="dim sm">Бесплатный бокс за каждого друга и {num(CFG.referral)}% ALFA с его покупок</div>
+    <div className="pl"><b>Приведи кента</b><div className="dim sm">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Скоро: бесплатный бокс за каждого друга'}</div>
       <button className="gold mini" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(`https://${link}`).then(() => setNote('Ссылка скопирована.'), () => setNote(link)); }}>Отправить ссылку</button></div>
+    {!EXCHANGE && <p className="note">Демо: баланс и призы пока не настоящие.</p>}
+    {star && <button className="pl row" onClick={openStar}><span>Звёзды, заявка №{star.no}</span><span className={star.status === 'done' ? 'ok' : star.status === 'closed' ? 'warn' : 'money'}>{STATUS[star.status]}</span></button>}
     {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
     <div className="sp" />
     {note && <p className="note" role="status">{note}</p>}
@@ -206,12 +186,14 @@ function Me({ wallet, order, expired, withdraw, exchange, openOrder, back }: { w
 /** Порядок вкладок: куда по меню идём, оттуда и выезжает экран. */
 /** Ссылка из игры (?barsetka) открывает сразу бесплатный бокс. */
 const deep = /[?&]barsetka\b/.test(location.search);
-const ORDER: Record<Screen, number> = { start: 0, home: 1, swap: 2, pay: 3, check: 4, stars: 5, boxes: 6, me: 7 };
+/** Ссылка ?stars=100&to=имя ведёт из Telegram на сайт сразу к покупке звёзд. */
+const first: Screen = deep ? 'boxes' : starsLink ? 'stars' : 'start';
+const ORDER: Record<Screen, number> = { start: 0, home: 1, swap: 2, pay: 3, check: 4, stars: 5, starpay: 5.5, boxes: 6, me: 7 };
 
 function App() {
-  const [screen, setScreen] = useState<Screen>(deep ? 'boxes' : 'start');
+  const [screen, setScreen] = useState<Screen>(first);
   // target: куда нажали (меню отзывается сразу), screen: что сейчас на экране, пока старый гаснет.
-  const [target, setTarget] = useState<Screen>(deep ? 'boxes' : 'start');
+  const [target, setTarget] = useState<Screen>(first);
   const [coin, setCoin] = useState<Coin>('USDT');
   const [prefill, setPrefill] = useState('');
   const [order, setOrder] = useState<Order>();
@@ -219,6 +201,8 @@ function App() {
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
   const [opening, setOpening] = useState<{ box: number; prize: Prize; n: number }>();
+  const [star, setStar] = useState<StarOrder>();
+  useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
   const [now, setNow] = useState(Date.now());
   const [dir, setDir] = useState<'right' | 'left'>('right');
   const [help, setHelp] = useState(false);
@@ -264,7 +248,7 @@ function App() {
   };
 
   if (screen === 'start') return <div className={`app ${leaving ? 'leaving' : ''}`}><Start go={enter} /></div>;
-  const tabs = [['home', 'Главная'], ['swap', 'Обмен'], ['boxes', 'Фарт']] as const;
+  const tabs = [['home', 'Главная'], EXCHANGE ? ['swap', 'Обмен'] : ['stars', 'Звёзды'], ['boxes', 'Фарт']] as [Screen, string][];
   const withNav = screen === 'home' || screen === 'swap' || screen === 'boxes' || screen === 'stars' || screen === 'me';
   const lackNeed = lack === undefined ? 0 : CFG.boxes[lack]!.price - wallet.alfa;
   const lackStars = Math.ceil(lackNeed / CFG.alfaPerStar);
@@ -279,8 +263,9 @@ function App() {
           : screen === 'pay' && order ? <Pay order={order} now={now} back={() => go('swap')} renew={() => go('swap')} sent={(receipt) => { setOrder({ ...order, receipt }); go('check'); }} />
           : screen === 'check' && order ? <Check order={order} confirm={confirm} home={home} />
           : screen === 'boxes' ? <Boxes wallet={wallet} wait={wait} pick={setPicked} back={home} />
-          : screen === 'stars' ? <Stars back={home} go={() => {}} />
-          : <Me wallet={wallet} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
+          : screen === 'stars' ? <BuyStars back={home} made={(o) => { setStar(o); go('starpay'); }} />
+          : screen === 'starpay' && star ? <StarOrderScreen key={star.id} start={star} now={now} home={home} again={() => go('stars')} />
+          : <Me wallet={wallet} star={star} openStar={() => go('starpay')} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
               withdraw={() => { const sum = giftSet(wallet.stars).reduce((a, b) => a + b, 0); setWallet((w) => ({ ...w, stars: w.stars - sum })); return `Макет: в настоящем боте придут подарки на ${sum} ★.`; }}
               exchange={() => { const got = Math.floor(wallet.stars * CFG.alfaPerStar); setWallet((w) => ({ ...w, stars: 0, alfa: w.alfa + got })); return `Зачислено ${num(got)} ALFA.`; }} />}
       </main>
@@ -295,7 +280,7 @@ function App() {
         <button className="gold" disabled={!CFG.boxes[picked!]!.price && !canFree} onClick={() => open(picked!)}>{CFG.boxes[picked!]!.price ? `Открыть за ${num(CFG.boxes[picked!]!.price)} ALFA` : !canFree ? `Доступно через ${wait}` : 'Открыть бесплатно'}</button>
       </Sheet>}
       {lack !== undefined && lackNeed > 0 && <Sheet title={`Не хватает ${num(lackNeed)} ALFA`} onClose={() => setLack(undefined)}>
-        {alfaPerUah() > 0 && <><p>Обменяйте ещё на {num(Math.ceil(lackNeed / alfaPerUah()))} ₴, и они ваши.</p>
+        {EXCHANGE && alfaPerUah() > 0 && <><p>Обменяйте ещё на {num(Math.ceil(lackNeed / alfaPerUah()))} ₴, и они ваши.</p>
           <button className="gold" onClick={() => { const uah = String(Math.ceil(lackNeed / alfaPerUah())); setLack(undefined); go('swap'); setPrefill(uah); }}>Обменять</button></>}
         {lackStars <= leftToday
           ? <button className="ghost" onClick={() => { setWallet((w) => ({ ...w, alfa: w.alfa + lackNeed, topUp: (w.topUpDay === today() ? w.topUp : 0) + lackStars, topUpDay: today() })); setPicked(lack); setLack(undefined); }}>Доплатить {num(lackStars)} ★ (макет)</button>
@@ -308,13 +293,13 @@ function App() {
 }
 
 function Root() {
-  const [admin, setAdmin] = useState(location.hash === '#admin');
+  const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    const on = () => setAdmin(location.hash === '#admin');
+    const on = () => setHash(location.hash);
     addEventListener('hashchange', on);
     tg()?.ready?.(); tg()?.expand?.();
     return () => removeEventListener('hashchange', on);
   }, []);
-  return admin ? <Admin /> : <App />;
+  return hash === '#admin' ? <Admin /> : hash === '#operator' ? <Operator /> : <App />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
