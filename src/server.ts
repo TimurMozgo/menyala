@@ -1,7 +1,7 @@
 import { tonAddress, username as validName } from './check';
 
 /** Адрес сервера заявок. Пусто: демо-режим, заявки живут только в этом браузере и ничего не продаётся. */
-const API: string = 'https://kvkjjokkpjbwsvttsapz.supabase.co/functions/v1/menyala';
+const API: string = '';
 export const DEMO = !API;
 
 export type Status = 'wait' | 'check' | 'payout' | 'done' | 'closed' | 'dispute' | 'refund';
