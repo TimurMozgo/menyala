@@ -36,6 +36,8 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(local)); } c
 const demoFind = (id: string) => {
   const o = local.orders.find((x) => x.id === id);
   if (!o) throw new Error('Заявка не найдена.');
+  // Заявка, созданная до того, как указали кошелёк, получает нынешний.
+  if (!o.wallet && local.shop.wallet) { o.wallet = local.shop.wallet; keep(); }
   if (o.status === 'wait' && o.deadline < Date.now()) { o.status = 'closed'; keep(); }
   return o;
 };
