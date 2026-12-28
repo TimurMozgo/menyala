@@ -7,7 +7,7 @@
 ## Ветка zvezdy: продажа звёзд за USDT
 - Обмен гривны и GRAM скрыт флагом `EXCHANGE` в `src/config.ts`, код на месте.
 - Страница оператора: `index.html#operator`.
-- Сервер: проект Supabase `menyala` создан. Пока `API` в `src/server.ts` пустой, работает проба в браузере. Адрес функции: https://kvkjjokkpjbwsvttsapz.supabase.co/functions/v1/menyala
+- Сервер: проект Supabase `menyala`, адрес в `API` в `src/server.ts`. Если `API` пустой, работает проба в браузере.
 - Сервер: `supabase/migrations` и `supabase/functions/menyala` (публикуется с `verify_jwt = false`, ключ проверяет сама функция).
 - Секреты только в панели Supabase: `MENYALA_OPERATOR_KEY` (от 16 символов), по желанию `MENYALA_BOT_TOKEN` и `MENYALA_OPERATOR_CHAT`.
 - Проверка сервера на пустой базе: из `supabase/functions/menyala` запустить `TEST_DB=postgres://… deno test -A --no-lock`.
