@@ -94,7 +94,7 @@ export function app({ sql, key, notify }: Deps) {
   async function route(req: Request): Promise<Response> {
     // Путь после имени функции: /menyala/orders/… и /functions/v1/menyala/orders/… читаются одинаково.
     const path = new URL(req.url).pathname.replace(/^.*?\/menyala(?=\/|$)/, '').split('/').filter(Boolean);
-    const source = hex(await hash((req.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim())).slice(0, 24);
+    const source = hex(await hash((req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim())).slice(0, 24);
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) ?? {} : {};
     const at = `${req.method} ${path[0] ?? ''}`;
 
