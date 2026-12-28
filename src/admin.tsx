@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { safeLink, Slide } from './banners';
-import { CFG, Config, DEFAULTS, PrizeKind, saveConfig } from './config';
+import { CFG, Config, DEFAULTS, EXCHANGE, PrizeKind, saveConfig } from './config';
 import { BOXES, num } from './data';
 import { gramPrice } from './live';
 
-const FIELDS = [
+const ALL_FIELDS = [
   ['usdSell', 'Мы продаём $ (по нему клиент покупает)', '₴'], ['usdBuy', 'Мы покупаем $ (по нему клиент продаёт нам)', '₴'], ['gramUsd', 'Цена GRAM для расчёта призов (обмен идёт по Binance)', '$'], 
   ['starPrice', 'Цена одной звезды', '₴'], ['cashback', 'Кэшбэк с покупок', '%'], ['referral', 'Пригласившему с покупок друга', '%'],
   ['alfaPerStar', 'За одну звезду дают', 'ALFA'], ['minWithdraw', 'Вывод звёзд от', '★'], ['topUpLimit', 'Доплата звёздами в день', '★'],
 ] as const;
+/** В магазине звёзд гривневые курсы и реквизиты не нужны: цена и кошелёк задаются на странице заявок. */
+const FIELDS = ALL_FIELDS.filter(([k]) => EXCHANGE || k === 'alfaPerStar' || k === 'minWithdraw');
 
 /** Картинка обрезается по центру до 1000×400 и сжимается: память браузера небольшая. */
 async function shrink(file: File): Promise<string> {
@@ -29,7 +31,7 @@ function problem(c: Config): string {
     const zeroOk = k === 'cashback' || k === 'referral' || k === 'topUpLimit';
     if (!Number.isFinite(c[k]) || (!zeroOk && !(c[k] > 0))) return `проверьте поле «${label}».`;
   }
-  if (c.usdBuy > c.usdSell) return 'покупаете дороже, чем продаёте: это в убыток.';
+  if (EXCHANGE && c.usdBuy > c.usdSell) return 'покупаете дороже, чем продаёте: это в убыток.';
   if (c.minWithdraw < 15) return 'самый дешёвый подарок стоит 15 звёзд.';
   for (const [i, b] of c.boxes.entries()) {
     const name = BOXES[i]!.name;
@@ -47,7 +49,13 @@ export function Admin() {
   const [ver, setVer] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const edit = (change: (d: Config) => void) => { setF((old) => { const d = structuredClone(old); change(d); return d; }); setMsg(undefined); };
-  const worth = (kind: PrizeKind) => (kind === 'STAR' ? f.starPrice : kind === 'GRAM' ? (gramPrice() ?? f.gramUsd) * f.usdSell : 0.1);
+  // Стоимость приза: при обмене в гривнах, в магазине звёзд в звёздах (100 ALFA = 1 ★, GRAM по цене звезды 0.018 $).
+  const worth = (kind: PrizeKind) => {
+    const gram = gramPrice() ?? f.gramUsd;
+    if (EXCHANGE) return kind === 'STAR' ? f.starPrice : kind === 'GRAM' ? gram * f.usdSell : 0.1;
+    return kind === 'STAR' ? 1 : kind === 'GRAM' ? gram / 0.018 : 0.01;
+  };
+  const unit = EXCHANGE ? '₴' : '★';
   // Статус оператора применяется сразу, без «Сохранить»; остальные несохранённые поля не трогает.
   const toggleOperator = () => {
     const operator = !f.operator;
@@ -64,18 +72,23 @@ export function Admin() {
       <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#operator">Заявки</a><a className="chip" href="#">Открыть приложение</a></header>
       <p className="demo">Макет: настройки сохраняются только в этом браузере, пароля пока нет.</p>
       <div key={ver} className="bd">
-        <section className="pl">
+        {EXCHANGE && <section className="pl">
           <h2>Оператор и реквизиты</h2>
           <button type="button" className={`opbtn ${f.operator ? 'on' : ''}`} aria-pressed={f.operator} onClick={toggleOperator}>● {f.operator ? 'Оператор онлайн' : 'Оператор офлайн'}<small>Нажми, чтобы {f.operator ? 'уйти в офлайн' : 'выйти на связь'}</small></button>
           <label className="af"><span>Карта, куда клиент платит</span><input value={f.card} onChange={(e) => edit((d) => { d.card = e.target.value; })} /></label>
           <label className="af"><span>Наш кошелёк TON для продажи</span><input value={f.wallet} onChange={(e) => edit((d) => { d.wallet = e.target.value; })} /></label>
-        </section>
+        </section>}
+        {!EXCHANGE && <section className="pl">
+          <h2>Цена, кошелёк и заявки</h2>
+          <p className="sm dim">Цена звезды, наш кошелёк и приём заявок настраиваются на странице заявок.</p>
+          <a className="chip" href="#operator">Открыть заявки</a>
+        </section>}
         <section className="pl">
-          <h2>Курсы и правила</h2>
+          <h2>{EXCHANGE ? 'Курсы и правила' : 'Звёзды в кабинете'}</h2>
           {FIELDS.map(([k, label, unit]) => <label key={k} className="af"><span>{label}, {unit}</span><Num label={label} value={f[k]} set={(n) => edit((d) => { d[k] = n; })} /></label>)}
         </section>
         {f.boxes.map((b, i) => {
-          const avg = b.prizes.reduce((s, x) => s + (x.chance / 100) * x.amount * worth(x.kind), 0), sum = b.prizes.reduce((s, x) => s + (x.chance || 0), 0);
+          const price = b.price / (EXCHANGE ? 10 : 100), avg = b.prizes.reduce((s, x) => s + (x.chance / 100) * x.amount * worth(x.kind), 0), sum = b.prizes.reduce((s, x) => s + (x.chance || 0), 0);
           return (
             <section key={i} className="pl">
               <h2>{BOXES[i]!.name}: {BOXES[i]!.who}</h2>
@@ -84,19 +97,19 @@ export function Admin() {
               <div className="arow dim"><span>Что</span><span>Сколько</span><span>Шанс %</span><span /></div>
               {b.prizes.map((x, j) => (
                 <div className="arow" key={`${j}-${b.prizes.length}`}>
-                  <select aria-label="Что выпадает" value={x.kind} onChange={(e) => edit((d) => { d.boxes[i]!.prizes[j]!.kind = e.target.value as PrizeKind; })}><option value="ALFA">ALFA</option><option value="STAR">Звёзды</option><option value="GRAM">GRAM</option></select>
+                  <select aria-label="Что выпадает" value={x.kind} onChange={(e) => edit((d) => { d.boxes[i]!.prizes[j]!.kind = e.target.value as PrizeKind; })}><option value="ALFA">ALFA</option><option value="STAR">Звёзды</option>{(EXCHANGE || x.kind === 'GRAM') && <option value="GRAM">GRAM</option>}</select>
                   <Num label="Сколько" value={x.amount} set={(n) => edit((d) => { d.boxes[i]!.prizes[j]!.amount = n; })} />
                   <Num label="Шанс" value={x.chance} set={(n) => edit((d) => { d.boxes[i]!.prizes[j]!.chance = n; })} />
                   <button aria-label="Убрать приз" onClick={() => edit((d) => { d.boxes[i]!.prizes.splice(j, 1); })}>✕</button>
                 </div>))}
               <button className="ghost mini" onClick={() => edit((d) => { d.boxes[i]!.prizes.push({ kind: 'ALFA', amount: 1, chance: NaN }); })}>Добавить приз</button>
-              <p className={`sm ${sum === 100 && (!i || avg <= b.price / 10) ? 'dim' : 'warn'}`}>
-                Шансы: {num(sum)}%. Средний приз {Number.isFinite(avg) ? num(avg) : '?'} ₴{i ? ` при цене бокса ${num(b.price / 10)} ₴${avg > b.price / 10 ? ': раздаёте больше, чем берёте' : ''}` : ''}.
+              <p className={`sm ${sum === 100 && (!i || avg <= price + 1e-9) ? 'dim' : 'warn'}`}>
+                Шансы: {num(sum)}%. Средний приз {Number.isFinite(avg) ? num(avg) : '?'} {unit}{i ? ` при цене бокса ${num(price)} ${unit}${avg > price + 1e-9 ? ': раздаёте больше, чем берёте' : ''}` : ''}.
               </p>
             </section>);
         })}
         <section className="pl">
-          <h2>Баннеры во вкладке «Фарт»</h2>
+          <h2>{EXCHANGE ? 'Баннеры во вкладке «Фарт»' : 'Баннеры на главной и в «Фарте»'}</h2>
           {f.banners.map((b, i) => (
             <fieldset key={i}>
               <legend>Баннер {i + 1}</legend>
