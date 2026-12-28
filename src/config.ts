@@ -32,8 +32,8 @@ export const DEFAULTS: Config = {
     { on: true, price: 0, prizes: [p('ALFA', 1, 60), p('ALFA', 5, 30), p('ALFA', 10, 10)] },
     paid(100, 1), paid(500, 5), paid(2500, 25), paid(10000, 100),
   ],
-  banners: [banner(true, 'Кэшбэк в ALFA', 'За каждую звезду'), banner(true, 'Игра «Братва»', 'Наш проект'), banner(true, 'TinellHub', 'Наш проект'), banner(true, 'Барахолка', 'Наш проект'), banner(true, 'Ваша реклама', 'Место свободно')],
-  ads: 1,
+  banners: [banner(true, 'Кэшбэк в ALFA', 'За каждую звезду'), { ...banner(true, 'Игра «Братва»', 'Играть в Telegram'), link: 'https://t.me/BratvaGameBot' }, banner(true, 'TinellHub', 'Наш проект'), banner(true, 'Барахолка', 'Наш проект'), banner(true, 'Ваша реклама', 'Место свободно')],
+  ads: 2,
   art: 2,
   rules: 2,
 };
