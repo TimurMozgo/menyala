@@ -1,4 +1,4 @@
-import { CSSProperties, ReactNode, StrictMode, useEffect, useState } from 'react';
+import { CSSProperties, ReactNode, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import gang from './art/gang.webp';
 import operator from './art/op.webp';
@@ -57,7 +57,14 @@ function Start({ go }: { go(): void }) {
 function Home({ go, wait, bonus, star }: { go(s: Screen, coin?: Coin): void; wait: string; bonus: number; star?: StarOrder }) {
   const { shop, fail } = useShop();
   const live = star && !['done', 'closed', 'refund'].includes(star.status);
-  return (<><Top title="МЕНЯЛА" /><div className="bd">
+  // Вход в админку для хозяина: пять быстрых нажатий на название.
+  const taps = useRef({ n: 0, at: 0 });
+  const secret = () => {
+    const t = taps.current, now = Date.now();
+    t.n = now - t.at < 700 ? t.n + 1 : 1; t.at = now;
+    if (t.n >= 5) location.hash = 'admin';
+  };
+  return (<><Top title="МЕНЯЛА" tap={secret} /><div className="bd">
     <div className={EXCHANGE ? 'g2' : 'g2 one'}>
       {EXCHANGE && <button className="tile" style={{ '--c': '#2f9e74' } as CSSProperties} onClick={() => go('swap')}><b>Крипта</b><span className="coins" aria-hidden="true"><img src={coinBase} alt="" />{[coinGram, coinUsdt].map((c, i) => <span key={c.slice(-24)} className={`coin ${i ? 'front' : 'back'}`}><img src={c} alt="" /><i style={{ maskImage: `url(${c})`, WebkitMaskImage: `url(${c})` }} /></span>)}</span></button>}
       <button className="tile" style={{ '--c': '#c9992e' } as CSSProperties} onClick={() => go('stars')}><b>Звёзды</b>{!EXCHANGE && <span className="price-list">{[50, 100, 500].map((n) => <span key={n}><span>{n} ★</span><span>{shop ? num(Math.ceil(Math.round(n * shop.starUsd * 1e6) / 1e4) / 100) : '…'} USDT</span></span>)}</span>}<span className="swing" aria-hidden="true"><img src={tileHand} alt="" /><img className="pendant" src={tilePendant} alt="" /></span></button>
@@ -73,6 +80,9 @@ function Home({ go, wait, bonus, star }: { go(s: Screen, coin?: Coin): void; wai
       <img src={bratokCoins} alt="" />
       <b>Как это работает</b>
       <ol><li>Выбери, сколько звёзд и кому</li><li>Переведи USDT в сети TON</li><li>Оператор занесёт звёзды</li></ol>
+    </section>}
+    {!EXCHANGE && <section className="loot" aria-label="Боксы за ALFA">
+      {BOXES.map((b, i) => (i > 0 && CFG.boxes[i]!.on ? <button key={b.name} style={{ '--c': b.color } as CSSProperties} onClick={() => go('boxes')}><img src={b.cut} alt="" /><b>{b.name}</b><small>{num(CFG.boxes[i]!.price)} ALFA</small></button> : null))}
     </section>}
     {!EXCHANGE ? <div className="pl row"><span className={shop?.operator ? 'ok' : 'dim'}>● {shop?.operator ? 'Оператор на связи' : shop ? 'Оператор отошёл, приём закрыт' : fail || 'Узнаём, на месте ли оператор'}</span></div> : <div className="pl row"><span className={CFG.operator ? 'ok' : 'dim'}>● {CFG.operator ? 'Оператор на связи' : 'Оператор отошёл, заявка подождёт'}</span><span className="dim">Сеть TON</span></div>}
   </div></>);

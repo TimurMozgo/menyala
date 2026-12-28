@@ -61,7 +61,7 @@ export function Admin() {
   };
   return (
     <div className="app admin">
-      <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
+      <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#operator">Заявки</a><a className="chip" href="#">Открыть приложение</a></header>
       <p className="demo">Макет: настройки сохраняются только в этом браузере, пароля пока нет.</p>
       <div key={ver} className="bd">
         <section className="pl">

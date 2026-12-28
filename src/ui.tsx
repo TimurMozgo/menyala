@@ -1,7 +1,7 @@
 import { ReactNode, useRef, useState } from 'react';
 
-export function Top({ title, back }: { title: string; back?(): void }) {
-  return <header className="top">{back ? <button className="ic" aria-label="Назад" onClick={back}>‹</button> : <span className="ic" />}<strong>{title}</strong><span className="ic" /></header>;
+export function Top({ title, back, tap }: { title: string; back?(): void; tap?(): void }) {
+  return <header className="top">{back ? <button className="ic" aria-label="Назад" onClick={back}>‹</button> : <span className="ic" />}<strong onClick={tap}>{title}</strong><span className="ic" /></header>;
 }
 /** Окно снизу. Закрывается с тем же плавным ходом, что и открывается. locked: закрыть нельзя, нужен ответ. */
 export function Sheet({ title, onClose, locked, children }: { title: string; onClose(): void; locked?: boolean; children: ReactNode }) {

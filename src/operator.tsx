@@ -58,7 +58,7 @@ export function Operator() {
       {MOVES[o.status].map(([to, label]) => <button key={to} className={`${to === 'dispute' || to === 'refund' ? 'ghost' : 'gold'} mini`} disabled={busy} onClick={() => void move(o, to)}>{sure === o.id + to ? 'Точно? Нажмите ещё раз' : label}</button>)}
     </section>);
   return (<div className="app admin">
-    <header className="top"><strong>Оператор</strong><a className="chip" href="#">Открыть приложение</a></header>
+    <header className="top"><strong>Оператор</strong><a className="chip" href="#admin">Боксы и баннеры</a><a className="chip" href="#">Приложение</a></header>
     {DEMO && <p className="demo">Проба: заявки только из этого браузера, ключ не нужен.</p>}
     <div className="bd">
       {msg && <p className="note" role="status">{msg}</p>}
