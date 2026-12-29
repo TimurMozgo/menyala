@@ -9,6 +9,7 @@ import { feel, playWin } from './fx';
 import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
 import { Sheet, Top } from './ui';
 import { invitedBy } from './ref';
+import { UserPic } from './userpic';
 
 const tg = () => (window as any).Telegram?.WebApp;
 /** Внутри Telegram за USDT не продаём: по правилам Telegram оплата только на сайте. */
@@ -69,7 +70,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
       <p className="paper"><b>1 ★ = {shop ? num(shop.starUsd, 4) : '…'} $</b>Подгони себе или корешу</p>
       <img className="bigstar" src={tileStar} alt="" />
     </div>
-    <label className="pl field"><small>Кому занести</small><span className="row"><input value={to} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@username" onChange={(e) => setTo(e.target.value.replace(/[^@a-z0-9_]/gi, '').slice(0, 33))} />{me && <button type="button" className="chip" onClick={() => setTo(`@${me}`)}>Себе</button>}</span></label>
+    <label className="pl field"><small>Кому занести</small><span className="row"><UserPic name={to} /><input value={to} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@username" onChange={(e) => setTo(e.target.value.replace(/[^@a-z0-9_]/gi, '').slice(0, 33))} />{me && <button type="button" className="chip" onClick={() => setTo(`@${me}`)}>Себе</button>}</span></label>
     {to && !username(to) && <p className="warn sm" role="status">Username: от 5 до 32 символов, латиница, цифры и «_».</p>}
     <label className="pl field"><small>Сколько звёзд</small><span className="row"><input className="big" inputMode="numeric" placeholder="от 50" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 6))} /><i>★</i></span></label>
     <div className="seg" style={{ '--i': Math.max(0, quick.indexOf(n)), '--n': 4, '--on': quick.includes(n) ? 1 : 0 } as CSSProperties}>{quick.map((x) => <button key={x} aria-pressed={n === x} onClick={() => setCount(String(x))}>{x}</button>)}</div>
@@ -81,6 +82,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
     <button className="gold" disabled={!ready || !shop?.operator} onClick={go}>{inTelegram() ? 'Купить на сайте' : `Купить за ${num(cost)} USDT`}</button>
     {ask && <Sheet title="Всё верно?" onClose={() => setAsk(false)}>
       <p className="dim">{num(n)} звёзд занесём сюда:</p>
+      <UserPic name={to} big />
       <p className="pl mono confirm">@{to.replace('@', '')}</p>
       <p className="warn sm">Звёзды, выданные не тому, не вернуть.</p>
       <button className="gold" disabled={busy} onClick={() => void submit()}>{busy ? 'Секунду…' : 'Да, всё верно'}</button>

@@ -326,3 +326,9 @@ a.ghost{text-decoration:none}
 .app:not(.admin) .pl.menu{flex-direction:row;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:16px 22px}
 .pl.menu span{display:flex;flex-direction:column;gap:2px}.pl.menu i{font-style:normal;font-size:26px;color:#ffd97a}
 a.pl.menu{display:flex;color:inherit;text-decoration:none}
+/* Фото получателя рядом с ником. */
+.userpic{display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0}
+.userpic img,.userpic i{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid #c9a552}
+.userpic i{display:grid;place-items:center;font-style:normal;background:#3a2c18;color:#ffd97a}
+.userpic.big img,.userpic.big i{width:96px;height:96px;font-size:34px}
+.userpic.big{align-self:center}
