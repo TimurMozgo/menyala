@@ -126,6 +126,7 @@ function Swap({ coin, setCoin, start, submit, back }: { coin: Coin; setCoin(c: C
 
 function Pay({ order, now, sent, back, renew }: { order: Order; now: number; sent(receipt: string): void; back(): void; renew(): void }) {
   const [file, setFile] = useState('');
+  const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
   const left = order.deadline - now;
   const target = order.sell ? CFG.wallet : CFG.card;
@@ -140,7 +141,7 @@ function Pay({ order, now, sent, back, renew }: { order: Order; now: number; sen
     <button className="ghost" onClick={() => setNote(`Это макет: в боевой версии здесь откроется чат с оператором по заявке №${order.no}.`)}>Я уже перевёл</button>
   </div></>);
   return (<><Top title="Оплата" back={back} /><div className="bd">
-    <div className="pl field"><small>Заноси сюда</small><span className="row"><span className={`big mono ${order.sell ? '' : 'card-no'}`}>{target || (order.sell ? '[КОШЕЛЁК]' : '[КАРТА]')}</span>{target && <button className="ic" aria-label="Копировать" onClick={() => void navigator.clipboard?.writeText(target).then(() => setNote('Скопировано.'), () => setNote('Не получилось, выделите вручную.'))}>⧉</button>}</span></div>
+    <div className={`pl field ${copied ? 'copied' : ''}`}><small>Заноси сюда</small><span className="row"><span className={`big mono ${order.sell ? '' : 'card-no'}`}>{target || (order.sell ? '[КОШЕЛЁК]' : '[КАРТА]')}</span>{target && <button className="ic" aria-label="Копировать" onClick={() => void navigator.clipboard?.writeText(target).then(() => { setNote(''); setCopied(true); }, () => setNote('Не получилось, выделите вручную.'))}>⧉</button>}</span></div>
     <div className="timer" role="timer">{clock(left)}</div>
     <div className="pl center"><span>Переведи <b>{sum}</b>{order.sell ? ' на кошелёк' : ' на карту'}</span></div>
     <p className="paper">Переведи → приложи {order.sell ? 'скрин' : 'чек'} → жди</p>
@@ -188,6 +189,7 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
   const level = levels.filter((x) => wallet.turnover >= x).length;
   const [invite, setInvite] = useState<Friends>();
   const [noLink, setNoLink] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
   const count = pastOrders().length + (order ? 1 : 0);
   const open = (p: Part) => {
     feel('tap'); setNote(''); setPart(p);
@@ -229,8 +231,8 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
       {part === 'friend' && <>
         <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Отправь ссылку корешу. Бонусы за друзей откроем скоро.'}</p>
         {!invite ? <p className={noLink ? 'note' : 'dim'} role="status">{noLink || 'Загружаю…'}</p> : <>
-          <p className="pl mono confirm">{invite.link}</p>
-          <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(invite.link).then(() => setNote('Ссылка скопирована.'), () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
+          <div className={`pl field ${linkCopied ? 'copied' : ''}`}><small>Ваша ссылка</small><span className="row"><span className="mono">{invite.link}</span></span></div>
+          <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(invite.link).then(() => { setNote(''); setLinkCopied(true); }, () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
           <b>Пришли по вашей ссылке: {invite.friends.length}</b>
           {invite.friends.map((f, i) => <div key={i} className="pl row"><span>{f.username ? `@${f.username}` : f.name || 'Без имени'}</span><span className="dim">{new Date(f.when).toLocaleDateString('ru-RU')}</span></div>)}
           {!invite.friends.length && <p className="dim">Пока никого.</p>}
