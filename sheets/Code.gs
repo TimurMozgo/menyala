@@ -8,9 +8,9 @@
  */
 var ADMIN_ID = 8147881651; // Telegram ID, кому бот пишет о заявках
 var SITE = 'https://timurmozgo.github.io/menyala/zvezdy/';
-var note = null; // сообщение админу: отправляется после снятия блокировки
+var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
-var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated'];
+var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg']; // tg: Telegram ID клиента, только проверенный
 var MOVES = { wait: ['check'], check: ['payout', 'dispute'], payout: ['done', 'dispute'], dispute: ['payout', 'refund'], closed: ['dispute'], done: [], refund: [] };
 
 function setup() {
@@ -37,7 +37,8 @@ function doPost(e) {
     lock.waitLock(20000);
     var result;
     try { result = route(String(q.path || ''), q.body, String(q.key || '')); } finally { lock.releaseLock(); }
-    if (note) notify(note.order, note.receipt, note.from);
+    if (note && note.order) notify(note.order, note.receipt, note.from);
+    if (note && note.tg) send('sendMessage', { chat_id: note.tg, text: note.text });
     return reply(result);
   } catch (err) {
     if (!err.refuse) console.error(err);
@@ -62,7 +63,7 @@ function orders() {
   // Берём то, что видно в ячейке: число, принятое таблицей за дату, читается как было.
   return sheet('Заявки').getDataRange().getDisplayValues().slice(1).map(function (r, i) {
     var o = { row: i + 2 };
-    COLS.forEach(function (c, k) { o[c] = String(r[k]); });
+    COLS.forEach(function (c, k) { o[c] = String(r[k] || ''); });
     return o;
   });
 }
@@ -99,8 +100,6 @@ function find(list, id) {
  * Заявка уже сохранена: если Telegram не ответил, она всё равно видна в админке.
  */
 function notify(o, receipt, from) {
-  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
-  if (!token) return;
   var who = /^[a-zA-Z0-9_]{4,32}$/.test(from.username) ? '@' + from.username : 'не назвался';
   if (from.id % 1 === 0 && from.id > 0) who += ' · ID ' + from.id;
   var text = [
@@ -113,10 +112,40 @@ function notify(o, receipt, from) {
   ].join('\n');
   var payload = { chat_id: String(ADMIN_ID), reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'Открыть заявки', web_app: { url: SITE + '#operator' } }]] }) };
   if (receipt) { payload.caption = text; payload.photo = Utilities.newBlob(Utilities.base64Decode(receipt), 'image/jpeg', 'check.jpg'); } else payload.text = text;
+  send(receipt ? 'sendPhoto' : 'sendMessage', payload);
+}
+
+/** Клиенту бот пишет, только если тот открыл бота или разрешил ему сообщения: иначе Telegram откажет, и это не ошибка заявки. */
+function send(method, payload) {
+  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+  if (!token) return;
   try {
-    var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + (receipt ? 'sendPhoto' : 'sendMessage'), { method: 'post', payload: payload, muteHttpExceptions: true });
+    var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'post', payload: payload, muteHttpExceptions: true });
     if (res.getResponseCode() !== 200) console.error('Telegram: ' + res.getResponseCode() + ' ' + res.getContentText());
   } catch (e) { console.error('Telegram не ответил'); } // текст ошибки содержит адрес с токеном, в журнал его не пишем
+}
+
+/**
+ * Кто открыл приложение. Telegram подписывает эти данные токеном бота, поэтому чужой ID не подставить.
+ * Возвращает ID или пустую строку.
+ */
+function tgId(initData) {
+  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+  if (!token || typeof initData !== 'string' || !initData || initData.length > 4096) return '';
+  try {
+    var hash = '', fields = {};
+    initData.split('&').forEach(function (part) {
+      var i = part.indexOf('='), k = decodeURIComponent(part.slice(0, i)), v = decodeURIComponent(part.slice(i + 1));
+      if (k === 'hash') hash = v; else fields[k] = v;
+    });
+    var check = Object.keys(fields).sort().map(function (k) { return k + '=' + fields[k]; }).join('\n');
+    var secret = Utilities.computeHmacSha256Signature(token, 'WebAppData');
+    var sign = Utilities.computeHmacSha256Signature(Utilities.newBlob(check).getBytes(), secret)
+      .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+    if (sign !== hash) return '';
+    var id = JSON.parse(fields.user).id;
+    return id % 1 === 0 && id > 0 ? String(id) : '';
+  } catch (e) { return ''; }
 }
 
 /** Запустите один раз из редактора: даёт разрешение на отправку и проверяет токен. */
@@ -157,7 +186,7 @@ function create(body) {
   var o = {
     id: Utilities.getUuid(), no: String(1048 + list.length), created: String(now), deadline: String(now + s.minutes * 60000), username: username,
     stars: String(stars), amount: free[Math.floor(Math.random() * free.length)], wallet: s.wallet, status: 'wait',
-    ref: /^[a-z0-9]{8}$/.test(body.ref) ? body.ref : '', updated: String(now),
+    ref: /^[a-z0-9]{8}$/.test(body.ref) ? body.ref : '', updated: String(now), tg: tgId(body.initData),
   };
   addRow('Заявки', COLS.map(function (c) { return o[c]; }));
   return view(o);
@@ -178,7 +207,9 @@ function route(path, body, key) {
       // Только JPEG и не больше ~1 МБ: приложение само сжимает скрин до такого.
       if (receipt && !(receipt.indexOf('/9j/') === 0 && receipt.length < 1500000 && /^[A-Za-z0-9+\/=]+$/.test(receipt))) refuse('Не получилось прочитать скрин, прикрепите другой.');
       var moved = move(o, o.status === 'wait' ? 'check' : 'dispute', 'client');
-      note = { order: moved, receipt: receipt, from: body.from || {} };
+      note = { order: moved, receipt: receipt, from: body.from || {}, tg: o.tg, text: moved.status === 'check'
+        ? '⏳ Заявка №' + o.no + ' на рассмотрении.\n' + o.stars + ' ★ для @' + o.username + '.\n\nОператор проверяет оплату. Как только подтвердим, напишем сюда. Повторно переводить не нужно.'
+        : '⏳ Заявка №' + o.no + ': оплата отмечена после того, как время вышло.\nОператор разберётся и свяжется с вами. Повторно переводить не нужно.' };
       return moved;
     }
     refuse('С этой заявкой так уже нельзя.');
@@ -205,7 +236,9 @@ function route(path, body, key) {
       var x = find(fresh(), p[2]);
       if (body.was !== x.status) refuse('Заявка уже изменилась, обновите страницу.');
       if (MOVES[x.status].indexOf(body.status) < 0) refuse('Такой переход запрещён.');
-      return move(x, body.status, 'operator');
+      var result = move(x, body.status, 'operator');
+      if (body.status === 'payout') note = { tg: x.tg, text: '✅ Заявка №' + x.no + ' подтверждена.\n\n' + x.stars + ' ★ скоро поступят на баланс @' + x.username + '. Спасибо, что выбрали «Менялу»!' };
+      return result;
     }
   }
   refuse('Нет такого адреса.');

@@ -30,7 +30,20 @@ async function call<T>(path: string, body?: unknown, key?: string): Promise<T> {
 }
 
 export const getShop = (): Promise<Shop> => call('/config');
-export const createOrder = (username: string, stars: number): Promise<StarOrder> => call('/orders', { username, stars, ref: invitedBy() });
+const webApp = () => (window as any).Telegram?.WebApp;
+/** Бот может писать клиенту о заявке только с его разрешения: один раз спрашиваем окном Telegram. */
+async function allowBot(): Promise<void> {
+  const wa = webApp(), user = wa?.initDataUnsafe?.user;
+  if (!user || user.allows_write_to_pm || !wa.isVersionAtLeast?.('6.9')) return;
+  await new Promise<void>((done) => {
+    const timer = setTimeout(done, 20_000);
+    try { wa.requestWriteAccess(() => { clearTimeout(timer); done(); }); } catch { clearTimeout(timer); done(); }
+  });
+}
+export const createOrder = async (username: string, stars: number): Promise<StarOrder> => {
+  await allowBot();
+  return call('/orders', { username, stars, ref: invitedBy(), initData: webApp()?.initData });
+};
 export const getOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}`);
 /** receipt: сжатый скрин оплаты (JPEG в base64), бот пересылает его админу. */
 export const paidOrder = (id: string, receipt = ''): Promise<StarOrder> => {
