@@ -166,7 +166,6 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   const price = (i: number) => (CFG.boxes[i]!.price ? `${num(CFG.boxes[i]!.price)} ALFA` : wait ? (wallet.bonus ? `Бонус: ${wallet.bonus}` : wait) : 'Даром');
   const on = BOXES.map((b, i) => ({ b, i })).filter((x) => CFG.boxes[x.i]!.on);
   return (<><Top title="Боксы" back={back} /><div className="bd">
-    {!EXCHANGE && <p className="note">Демо: ALFA и призы пока не настоящие.</p>}
     <div className="row sm"><span className="dim">Выбирай, что вскрываем</span><b className="money">{num(wallet.alfa)} ALFA</b></div>
     <div className="g2">{on.map(({ b, i }) => (
       <button key={i} className={`card ${i === 4 ? 'wide' : ''}`} style={{ '--c': b.color } as CSSProperties} onClick={() => { feel('tap'); pick(i); }}>
@@ -190,14 +189,13 @@ function Me({ wallet, star, openStar, order, expired, withdraw, exchange, openOr
       <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{EXCHANGE && level < 5 && `. До следующего обменяй ${num(LEVELS[level]! - wallet.turnover, 0)} ₴`}</div>
     </div>
     <div className="pl"><b>Приведи кента</b><div className="dim sm">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Скоро: бесплатный бокс за каждого друга'}</div>
-      <button className="gold mini" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(`https://${link}`).then(() => setNote('Ссылка скопирована.'), () => setNote(link)); }}>Отправить ссылку</button></div>
-    {!EXCHANGE && <p className="note">Демо: баланс и призы пока не настоящие.</p>}
+      {EXCHANGE && <button className="gold mini" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(`https://${link}`).then(() => setNote('Ссылка скопирована.'), () => setNote(link)); }}>Отправить ссылку</button>}</div>
     {star && <button className="pl row" onClick={openStar}><span>Звёзды, заявка №{star.no}</span><span className={star.status === 'done' ? 'ok' : star.status === 'closed' ? 'warn' : 'money'}>{STATUS[star.status]}</span></button>}
     {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
     <div className="sp" />
     {note && <p className="note" role="status">{note}</p>}
     {wallet.stars >= 1 && <button className="ghost" onClick={() => setNote(exchange())}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
-    <button className="ghost" disabled={!total} onClick={() => setNote(withdraw())}>{total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
+    <button className="ghost" disabled={!EXCHANGE || !total} onClick={() => setNote(withdraw())}>{!EXCHANGE ? 'Вывод звёзд скоро откроем' : total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
     <button className="link" onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'Звук выключен' : 'Звук включён'}</button>
   </div></>);
 }
@@ -225,12 +223,13 @@ function App() {
   useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
   // Выданный заказ приносит кэшбэк один раз: номер заявки запоминается вместе с балансом.
   useEffect(() => {
+    const fresh = () => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); };
     const check = () => openOrders().forEach((id) => void getOrder(id).then((o) => {
       if (o.status === 'done') setWallet((w) => (w.paid?.includes(id) ? w : { ...w, alfa: w.alfa + o.stars * ALFA_PER_BOUGHT_STAR, paid: [...(w.paid ?? []), id].slice(-50) }));
       if (o.status === 'done' || o.status === 'refund') settleOrder(id);
     }, () => {}));
     check();
-    const t = setInterval(check, 15_000);
+    const t = setInterval(() => { check(); fresh(); }, 15_000);
     return () => clearInterval(t);
   }, [target]);
   const [now, setNow] = useState(Date.now());
@@ -247,7 +246,11 @@ function App() {
   }, [target, leaving]);
   useEffect(() => preload([tileHand, tilePendant, coinBase, coinGram, coinUsdt, operator, stamp, ...BOXES.flatMap((b) => [b.art, b.cut])]), []);
   const home = () => go('home');
-  const enter = () => { home(); setHelp(true); };
+  const enter = () => {
+    home();
+    try { if (localStorage.getItem('menyala-tut')) return; localStorage.setItem('menyala-tut', '1'); } catch { /* приватный режим: покажем снова */ }
+    setHelp(true);
+  };
   const canFree = !wait || wallet.bonus > 0;
   const affordable = (i: number) => (CFG.boxes[i]!.price ? wallet.alfa >= CFG.boxes[i]!.price : canFree);
 

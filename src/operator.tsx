@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { num } from './data';
-import { DEMO, MOVES, operList, operMove, OperSettings, operSave, StarOrder, Status, STATUS } from './server';
+import { MOVES, operList, operMove, OperSettings, operSave, StarOrder, Status, STATUS } from './server';
 
 /** Страница оператора (index.html#operator). Ключ хранится только до закрытия вкладки. */
 const read = () => { try { return sessionStorage.getItem('menyala-key') ?? ''; } catch { return ''; } };
@@ -8,7 +8,7 @@ const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получ�
 
 /** embedded: тот же экран внутри выезжающего раздела админки, без своей шапки. */
 export function Operator({ embedded }: { embedded?: boolean }) {
-  const [key, setKey] = useState(DEMO ? 'demo' : read());
+  const [key, setKey] = useState(read());
   const [typed, setTyped] = useState('');
   const [orders, setOrders] = useState<StarOrder[]>([]);
   const [form, setForm] = useState<OperSettings>();
@@ -60,7 +60,6 @@ export function Operator({ embedded }: { embedded?: boolean }) {
       {MOVES[o.status].map(([to, label]) => <button key={to} className={`${to === 'dispute' || to === 'refund' ? 'ghost' : 'gold'} mini`} disabled={busy} onClick={() => void move(o, to)}>{sure === o.id + to ? 'Точно? Нажмите ещё раз' : label}</button>)}
     </section>);
   return page(<>
-    {DEMO && <p className="demo">Проба: заявки только из этого браузера, ключ не нужен.</p>}
     <div className="bd">
       {msg && <p className="note" role="status">{msg}</p>}
       {form && <section className="pl">

@@ -6,7 +6,7 @@ import { username } from './check';
 import { ALFA_PER_BOUGHT_STAR } from './config';
 import { num } from './data';
 import { feel, playWin } from './fx';
-import { cancelOrder, createOrder, DEMO, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
+import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
 import { Sheet, Top } from './ui';
 
 const tg = () => (window as any).Telegram?.WebApp;
@@ -113,7 +113,6 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     <button className="ghost" disabled={busy} onClick={() => void act(paidOrder)}>Я уже перевёл</button>
   </div></>);
   if (o.status === 'wait') return (<><Top title="Оплата" back={home} /><div className="bd">
-    {DEMO && <p className="note">Проба: ничего не переводите, это не настоящая заявка.</p>}
     <div className="timer" role="timer">{clock(o.deadline - now)}</div>
     {line('Переведи ровно, USDT', o.amount, 'big')}
     {line('Кошелёк, только сеть TON', o.wallet, 'mono')}
@@ -121,7 +120,7 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     <p className="dim sm center">По точной сумме и комментарию мы узнаём ваш перевод. {num(o.stars)} ★ для @{o.username}.</p>
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
-    {!DEMO && <a className="ghost" href={`ton://transfer/${o.wallet}?jetton=${USDT}&amount=${Math.round(Number(o.amount) * 1e6)}&text=${o.no}`}>Открыть кошелёк</a>}
+    <a className="ghost" href={`ton://transfer/${o.wallet}?jetton=${USDT}&amount=${Math.round(Number(o.amount) * 1e6)}&text=${o.no}`}>Открыть кошелёк</a>
     <button className="green" disabled={busy} onClick={() => void act(paidOrder)}>Я занёс</button>
     <button className="link" disabled={busy} onClick={() => void act(cancelOrder)}>Отменить заявку</button>
   </div></>);

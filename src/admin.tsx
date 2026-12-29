@@ -126,7 +126,7 @@ export function Admin() {
   return (
     <div className="app admin">
       <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
-      <p className="demo">Макет: настройки боксов и баннеров сохраняются только в этом браузере, пароля пока нет.</p>
+      <p className="demo">Настройки боксов и баннеров пока действуют только в этом браузере.</p>
       <div className="bd amenu">
         {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной']] as const).map(([k, sub]) => (
           <button key={k} type="button" className="abig" onClick={() => open(k)}><b>{TITLES[k]}</b><small>{sub}</small><i>›</i></button>))}
