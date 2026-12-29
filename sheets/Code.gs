@@ -8,6 +8,8 @@
  */
 var ADMIN_ID = 8147881651; // Telegram ID, кому бот пишет о заявках
 var SITE = 'https://timurmozgo.github.io/menyala/zvezdy/';
+var BOT = 'MenyalaStarsBot';
+var EXEC = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
 var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
 var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason']; // tg: проверенный Telegram ID клиента, reason: причина отказа
@@ -30,6 +32,7 @@ function setup() {
 function doGet() { return reply({ ok: 'Меняла: сервер заявок работает.' }); }
 
 function doPost(e) {
+  if (e.parameter && e.parameter.hook) return hook(e);
   try {
     var q = JSON.parse(e.postData.contents);
     note = null;
@@ -214,10 +217,72 @@ function create(body) {
   var o = {
     id: Utilities.getUuid(), no: String(1048 + list.length), created: String(now), deadline: String(now + s.minutes * 60000), username: username,
     stars: String(stars), amount: free[Math.floor(Math.random() * free.length)], wallet: s.wallet, status: 'wait',
-    ref: /^[a-z0-9]{8}$/.test(body.ref) ? body.ref : '', updated: String(now), tg: tgId(body.initData),
+    ref: '', updated: String(now), tg: tgId(body.initData),
   };
+  var mine = o.tg && friends().filter(function (f) { return f.id === o.tg; })[0];
+  if (mine) o.ref = mine.ref;
   addRow('Заявки', COLS.map(function (c) { return o[c]; }));
   return view(o);
+}
+
+/** Кто по чьей ссылке пришёл. Лист создаётся сам при первом приглашённом. */
+var FRIEND_COLS = ['id', 'ref', 'username', 'name', 'when'];
+function friends() {
+  var s = sheet('Рефералы');
+  if (!s) return [];
+  return s.getDataRange().getDisplayValues().slice(1).map(function (r) {
+    var f = {};
+    FRIEND_COLS.forEach(function (c, k) { f[c] = String(r[k] || ''); });
+    return f;
+  });
+}
+/** Засчитывается первое приглашение нового человека: своя ссылка и уже покупавшие не считаются. */
+function addFriend(from, arg) {
+  var m = /^ref_(\d{4,15})$/.exec(arg), id = String(from.id);
+  if (!m || m[1] === id) return;
+  if (friends().some(function (f) { return f.id === id; }) || orders().some(function (o) { return o.tg === id; })) return;
+  if (!sheet('Рефералы')) { SpreadsheetApp.getActive().insertSheet('Рефералы'); addRow('Рефералы', FRIEND_COLS); }
+  // Имя пишет сам человек: без «=» и «+» в начале таблица не примет его за формулу.
+  var name = String(from.first_name || '').replace(/^[\s=+]+/, '').slice(0, 40);
+  addRow('Рефералы', [id, m[1], String(from.username || '').replace(/\W/g, ''), name, Date.now()]);
+}
+
+/** Сообщения боту присылает сам Telegram. Ответ через HtmlService: на обычный ответ скрипта Telegram шлёт сообщение повторно. */
+function hook(e) {
+  try {
+    var secret = PropertiesService.getScriptProperties().getProperty('HOOK_KEY');
+    var update = secret && e.parameter.hook === secret ? JSON.parse(e.postData.contents) : null;
+    var m = update && update.message, cache = CacheService.getScriptCache();
+    if (m && m.chat.type === 'private' && /^\/start(\s|$)/.test(m.text || '') && !cache.get('u' + update.update_id)) {
+      cache.put('u' + update.update_id, '1', 21600);
+      var lock = LockService.getScriptLock();
+      lock.waitLock(20000);
+      try { addFriend(m.from, m.text.split(/\s+/)[1] || ''); } finally { lock.releaseLock(); }
+      send('sendMessage', { chat_id: String(m.chat.id), text: 'Добро пожаловать в «Менялу»! Здесь покупают звёзды Telegram за USDT.', reply_markup: JSON.stringify({ inline_keyboard: [[{ text: '⭐ Открыть Менялу', web_app: { url: SITE + '?v=6' } }]] }) });
+    }
+  } catch (err) { console.error(err); }
+  return HtmlService.createHtmlOutput('ok');
+}
+
+/** Запустите один раз из редактора: Telegram начнёт присылать боту сообщения сюда. */
+function setBot() {
+  var props = PropertiesService.getScriptProperties(), token = props.getProperty('BOT_TOKEN');
+  if (!token) throw new Error('Добавьте BOT_TOKEN в свойства скрипта.');
+  var api = function (method, payload) {
+    var res;
+    try { res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'post', payload: payload || {}, muteHttpExceptions: true }); }
+    catch (e) { throw new Error('Telegram не ответил, запустите ещё раз.'); }
+    var data = JSON.parse(res.getContentText());
+    if (!data.ok) throw new Error('Telegram ответил: ' + data.description);
+    return data.result;
+  };
+  var now = api('getWebhookInfo').url;
+  // Чужой обработчик не трогаем: у бота может быть своя программа.
+  if (now && now.indexOf(EXEC) !== 0) throw new Error('У бота уже есть другой обработчик (' + now.split('/')[2] + '). Ничего не меняю.');
+  var key = props.getProperty('HOOK_KEY') || Utilities.getUuid().replace(/-/g, '');
+  props.setProperty('HOOK_KEY', key);
+  api('setWebhook', { url: EXEC + '?hook=' + key, allowed_updates: '["message"]', drop_pending_updates: 'true' });
+  console.log('Готово: бот отвечает на /start.');
 }
 
 function route(path, body, key) {
@@ -225,6 +290,11 @@ function route(path, body, key) {
   body = body || {};
   if (p[0] === 'config') { var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
   if (p[0] === 'orders' && p.length === 1) return create(body);
+  if (p[0] === 'friends') {
+    var me = tgId(body.initData);
+    if (!me) refuse('Откройте приложение в Telegram, чтобы получить ссылку.');
+    return { link: 'https://t.me/' + BOT + '?start=ref_' + me, friends: friends().filter(function (f) { return f.ref === me; }).reverse().slice(0, 100).map(function (f) { return { name: f.name, username: f.username, when: Number(f.when) }; }) };
+  }
   if (p[0] === 'orders') {
     var o = find(fresh(), p[1]);
     if (p.length === 2) return view(o);

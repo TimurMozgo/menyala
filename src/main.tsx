@@ -13,7 +13,7 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { getOrder, StarOrder, STATUS, TONE } from './server';
+import { Friends, getFriends, getOrder, StarOrder, STATUS, TONE } from './server';
 import { Decide } from './decide';
 import { BuyStars, openOrders, pastOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
@@ -23,7 +23,6 @@ import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate,
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
 import { preload, Sheet, Top } from './ui';
-import { refLink } from './ref';
 import { hasKey, isOwner } from './owner';
 import stamp from './art/stamp.webp';
 import { Ava, tgUser, Tutorial } from './tutorial';
@@ -187,10 +186,12 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
   const gifts = wallet.stars >= CFG.minWithdraw ? giftSet(wallet.stars) : [], total = gifts.reduce((a, b) => a + b, 0);
   const levels = EXCHANGE ? LEVELS : STAR_LEVELS;
   const level = levels.filter((x) => wallet.turnover >= x).length;
-  const link = refLink();
+  const [invite, setInvite] = useState<Friends>();
+  const [noLink, setNoLink] = useState('');
   const count = pastOrders().length + (order ? 1 : 0);
   const open = (p: Part) => {
     feel('tap'); setNote(''); setPart(p);
+    if (p === 'friend') { setNoLink(''); void getFriends().then(setInvite, (e) => setNoLink(e instanceof Error ? e.message : 'Не получилось, попробуйте позже.')); }
     if (p === 'orders') void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => setList(x.filter((o): o is StarOrder => !!o)));
   };
   // Пока список открыт, статусы обновляются сами: плашка меняет цвет без перезахода.
@@ -227,8 +228,13 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
       </>}
       {part === 'friend' && <>
         <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Отправь ссылку корешу. Бонусы за друзей откроем скоро.'}</p>
-        <p className="pl mono confirm">{link}</p>
-        <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(link).then(() => setNote('Ссылка скопирована.'), () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
+        {!invite ? <p className={noLink ? 'note' : 'dim'} role="status">{noLink || 'Загружаю…'}</p> : <>
+          <p className="pl mono confirm">{invite.link}</p>
+          <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(invite.link).then(() => setNote('Ссылка скопирована.'), () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
+          <b>Пришли по вашей ссылке: {invite.friends.length}</b>
+          {invite.friends.map((f, i) => <div key={i} className="pl row"><span>{f.username ? `@${f.username}` : f.name || 'Без имени'}</span><span className="dim">{new Date(f.when).toLocaleDateString('ru-RU')}</span></div>)}
+          {!invite.friends.length && <p className="dim">Пока никого.</p>}
+        </>}
       </>}
       {part === 'more' && <>
         <button className="ghost" onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'Звук выключен' : 'Звук включён'}</button>

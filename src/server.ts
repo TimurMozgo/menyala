@@ -1,5 +1,3 @@
-import { invitedBy } from './ref';
-
 /** Адрес сервера заявок: функция Supabase или веб-приложение Google Таблицы. */
 const API: string = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
 
@@ -44,7 +42,7 @@ async function allowBot(): Promise<void> {
 }
 export const createOrder = async (username: string, stars: number): Promise<StarOrder> => {
   await allowBot();
-  return call('/orders', { username, stars, ref: invitedBy(), initData: webApp()?.initData });
+  return call('/orders', { username, stars, initData: webApp()?.initData });
 };
 export const getOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}`);
 /** receipt: сжатый скрин оплаты (JPEG в base64), бот пересылает его админу. */
@@ -59,3 +57,6 @@ export const operSave = (key: string, s: OperSettings): Promise<OperSettings> =>
 /** Решение админа из кнопки бота: сервер проверяет подпись Telegram, ключ не нужен. */
 export const decideOrder = (id: string, decision?: 'approve' | 'reject' | 'done', reason?: string): Promise<StarOrder> =>
   call(`/admin/orders/${id}`, { initData: webApp()?.initData, decision, reason });
+export interface Friends { link: string; friends: { name: string; username: string; when: number }[] }
+/** Ссылка на бота и те, кто по ней пришёл. Кто спрашивает, сервер узнаёт по подписи Telegram. */
+export const getFriends = (): Promise<Friends> => call('/friends', { initData: webApp()?.initData });
