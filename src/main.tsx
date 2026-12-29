@@ -13,11 +13,11 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { Friends, getFriends, getOrder, StarOrder, STATUS, TONE } from './server';
+import { exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
 import { Decide } from './decide';
 import { username } from './check';
 import { UserPic } from './userpic';
-import { BuyStars, openOrders, pastOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
+import { BuyStars, pastOrders, savedOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
 import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
@@ -34,10 +34,8 @@ import './app.css';
 type Screen = 'start' | 'home' | 'swap' | 'pay' | 'check' | 'boxes' | 'stars' | 'starpay' | 'me';
 interface Order { no: number; sell: boolean; coin: Coin; uah: number; amount: number; to: string; rate: number; deadline: number; receipt: string; done: boolean }
 interface Wallet { alfa: number; stars: number; gram: number; bonus: number; readyAt: number; turnover: number; topUp: number; topUpDay: string; paid?: string[] }
-/** Кошелёк пробы живёт в этом браузере; в боевой версии баланс считает сервер. */
-const WALLET = 'menyala-wallet-v2';
+/** Баланс считает и хранит сервер, здесь только то, что он прислал. */
 const EMPTY: Wallet = { alfa: 0, stars: 0, gram: 0, bonus: 0, readyAt: 0, turnover: 0, topUp: 0, topUpDay: '', paid: [] };
-const loadWallet = (): Wallet => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(WALLET) ?? '{}') }; } catch { return EMPTY; } };
 const tg = () => (window as any).Telegram?.WebApp;
 const today = () => new Date().toDateString();
 const clock = (ms: number) => {
@@ -181,7 +179,7 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
 }
 
 type Part = 'orders' | 'prizes' | 'friend' | 'more';
-function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): string; openOrder(): void; help(): void; back(): void }) {
+function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): Promise<string>; openOrder(): void; help(): void; back(): void }) {
   const [note, setNote] = useState('');
   const [mute, setMute] = useState(isMuted());
   const [part, setPart] = useState<Part>();
@@ -227,11 +225,11 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
       </>}
       {part === 'prizes' && <>
         <div className="big center">{num(wallet.stars)} ★</div>
-        {wallet.stars >= 1 && <button className="ghost" onClick={() => setNote(exchange())}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
+        {wallet.stars >= 1 && <button className="ghost" onClick={() => { setNote('Секунду…'); void exchange().then(setNote); }}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
         <button className="ghost" disabled={!EXCHANGE || !total} onClick={() => setNote(withdraw())}>{!EXCHANGE ? 'Вывод звёзд скоро откроем' : total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
       </>}
       {part === 'friend' && <>
-        <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Отправь ссылку корешу. Бонусы за друзей откроем скоро.'}</p>
+        <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'За каждую звезду, которую купит кореш, вам 1 ALFA.'}</p>
         {!invite ? <p className={noLink ? 'note' : 'dim'} role="status">{noLink || 'Загружаю…'}</p> : <>
           <div className={`pl field ${linkCopied ? 'copied' : ''}`}><small>Ваша ссылка</small><span className="row"><span className="mono">{invite.link}</span></span></div>
           <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(invite.link).then(() => { setNote(''); setLinkCopied(true); }, () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
@@ -263,22 +261,25 @@ function App() {
   const [coin, setCoin] = useState<Coin>('USDT');
   const [prefill, setPrefill] = useState('');
   const [order, setOrder] = useState<Order>();
-  const [wallet, setWallet] = useState<Wallet>(loadWallet);
-  useEffect(() => { try { localStorage.setItem(WALLET, JSON.stringify(wallet)); } catch { /* приватный режим */ } }, [wallet]);
+  const [wallet, setWallet] = useState<Wallet>(EMPTY);
+  // Цены, призы и курс обмена тоже приходят с сервера: админка меняет их сразу для всех.
+  const apply = ({ boxes, alfaPerStar, minWithdraw, ...w }: Purse) => { Object.assign(CFG, { boxes, alfaPerStar, minWithdraw }); setWallet((old) => ({ ...old, ...w })); };
+  const [boxNote, setBoxNote] = useState('');
+  const opened = useRef(false);
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
-  const [opening, setOpening] = useState<{ box: number; prize: Prize; n: number }>();
+  const [opening, setOpening] = useState<{ box: number; prize?: Prize; n: number }>();
   const [star, setStar] = useState<StarOrder>();
   useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
-  // Выданный заказ приносит кэшбэк один раз: номер заявки запоминается вместе с балансом.
+  // Кэшбэк и бонус за друзей сервер начисляет сам: здесь только обновляем цифры.
   useEffect(() => {
-    const fresh = () => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); };
-    const check = () => openOrders().forEach((id) => void getOrder(id).then((o) => {
-      if (o.status === 'done') setWallet((w) => (w.paid?.includes(id) ? w : { ...w, alfa: w.alfa + o.stars * ALFA_PER_BOUGHT_STAR, turnover: w.turnover + o.stars, paid: [...(w.paid ?? []), id].slice(-50) }));
-      if (o.status === 'done' || o.status === 'refund') settleOrder(id);
-    }, () => {}));
-    check();
-    const t = setInterval(() => { check(); fresh(); }, 15_000);
+    const fresh = () => {
+      const id = savedOrder();
+      if (id) void getOrder(id).then(setStar, () => {});
+      if (tg()?.initData) void getWallet().then(apply, () => {});
+    };
+    fresh();
+    const t = setInterval(fresh, 60_000);
     return () => clearInterval(t);
   }, [target]);
   const [now, setNow] = useState(Date.now());
@@ -304,19 +305,15 @@ function App() {
   const affordable = (i: number) => (CFG.boxes[i]!.price ? wallet.alfa >= CFG.boxes[i]!.price : canFree);
 
   const open = (i: number) => {
-    const cfg = CFG.boxes[i]!;
-    if (!cfg.price && !canFree) return;
-    if (wallet.alfa < cfg.price) { setPicked(undefined); setOpening(undefined); return setLack(i); }
-    const prize = draw(cfg.prizes);
-    setWallet((w) => ({
-      ...w,
-      alfa: w.alfa - cfg.price + (prize.kind === 'ALFA' ? prize.amount : 0),
-      stars: w.stars + (prize.kind === 'STAR' ? prize.amount : 0),
-      gram: w.gram + (prize.kind === 'GRAM' ? prize.amount : 0),
-      bonus: !cfg.price && wait ? w.bonus - 1 : w.bonus,
-      readyAt: !cfg.price && !wait ? Date.now() + 86_400_000 : w.readyAt,
-    }));
-    setPicked(undefined); setOpening({ box: i, prize, n: Date.now() });
+    if (opened.current || (!CFG.boxes[i]!.price && !canFree)) return;
+    if (wallet.alfa < CFG.boxes[i]!.price) { setPicked(undefined); setOpening(undefined); return setLack(i); }
+    opened.current = true;
+    const n = Date.now();
+    // Ролик запускаем сразу по нажатию (иначе телефон включит его без звука), приз подставим, когда ответит сервер.
+    setBoxNote(''); setPicked(undefined); setOpening({ box: i, n });
+    void openBox(i).then((r) => { apply(r.wallet); setOpening((o) => (o?.n === n ? { ...o, prize: r.prize } : o)); },
+      (e) => { setOpening(undefined); setPicked(i); setBoxNote(e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.'); void getWallet().then(apply, () => {}); })
+      .finally(() => { opened.current = false; });
   };
   const confirm = () => {
     if (!order || order.done) return;
@@ -349,17 +346,19 @@ function App() {
           : screen === 'starpay' && star ? <StarOrderScreen key={star.id} start={star} now={now} home={home} again={() => go('stars')} />
           : <Me wallet={wallet} openStar={(o) => { setStar(o); go('starpay'); }} help={() => setHelp(true)} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
               withdraw={() => { const sum = giftSet(wallet.stars).reduce((a, b) => a + b, 0); setWallet((w) => ({ ...w, stars: w.stars - sum })); return `Макет: в настоящем боте придут подарки на ${sum} ★.`; }}
-              exchange={() => { const got = Math.floor(wallet.stars * CFG.alfaPerStar); setWallet((w) => ({ ...w, stars: 0, alfa: w.alfa + got })); return `Зачислено ${num(got)} ALFA.`; }} />}
+              exchange={() => { const before = wallet.alfa; return exchangeStars().then((w) => { apply(w); return `Зачислено ${num(w.alfa - before)} ALFA.`; }, (e) => (e instanceof Error ? e.message : 'Не получилось.')); }} />}
       </main>
       {withNav && <nav className="nav">
         <div className="pill"><span className="slider" aria-hidden="true" style={{ transform: `translateX(${Math.max(0, tabs.findIndex((t) => t[0] === target)) * 100}%)`, opacity: tabs.some((t) => t[0] === target) ? 1 : 0 }} />{tabs.map(([id, label]) => <button key={id} aria-current={target === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}</div>
         <button className="avabtn" aria-label="Кабинет" aria-current={target === 'me' ? 'page' : undefined} onClick={() => go('me')}><Ava /></button>
       </nav>}
       {help && <Tutorial onClose={() => setHelp(false)} />}
-      {box && <Sheet title={`${box.name}: ${box.who}`} onClose={() => setPicked(undefined)}>
+      {box && <Sheet title={`${box.name}: ${box.who}`} onClose={() => { setPicked(undefined); setBoxNote(''); }}>
         <img className="sheetart" src={box.cut} alt="" />
         <table><caption>Что может выпасть</caption><tbody>{CFG.boxes[picked!]!.prizes.map((x, i) => <tr key={i}><td>{num(x.amount, 4)} {KIND[x.kind]}</td><td>{num(x.chance)}%</td></tr>)}</tbody></table>
-        <button className="gold" disabled={!CFG.boxes[picked!]!.price && !canFree} onClick={() => open(picked!)}>{CFG.boxes[picked!]!.price ? `Открыть за ${num(CFG.boxes[picked!]!.price)} ALFA` : !canFree ? `Доступно через ${wait}` : 'Открыть бесплатно'}</button>
+        {boxNote && <p className="note" role="status">{boxNote}</p>}
+        {!tg()?.initData ? <a className="gold" href="https://t.me/MenyalaStarsBot?start=barsetka">Открыть в Telegram</a>
+          : <button className="gold" disabled={!CFG.boxes[picked!]!.price && !canFree} onClick={() => open(picked!)}>{CFG.boxes[picked!]!.price ? `Открыть за ${num(CFG.boxes[picked!]!.price)} ALFA` : !canFree ? `Доступно через ${wait}` : 'Открыть бесплатно'}</button>}
       </Sheet>}
       {lack !== undefined && lackNeed > 0 && <Sheet title={`Не хватает ${num(lackNeed)} ALFA`} onClose={() => setLack(undefined)}>
         {EXCHANGE && alfaPerUah() > 0 && <><p>Обменяйте ещё на {num(Math.ceil(lackNeed / alfaPerUah()))} ₴, и они ваши.</p>

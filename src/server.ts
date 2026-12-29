@@ -1,3 +1,4 @@
+import type { BoxConfig, Prize } from './config';
 /** Адрес сервера заявок: функция Supabase или веб-приложение Google Таблицы. */
 const API: string = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
 
@@ -60,3 +61,12 @@ export const decideOrder = (id: string, decision?: 'approve' | 'reject' | 'done'
 export interface Friends { link: string; friends: { name: string; username: string; when: number }[] }
 /** Ссылка на бота и те, кто по ней пришёл. Кто спрашивает, сервер узнаёт по подписи Telegram. */
 export const getFriends = (): Promise<Friends> => call('/friends', { initData: webApp()?.initData });
+
+export interface Game { boxes: BoxConfig[]; alfaPerStar: number; minWithdraw: number }
+export interface Purse extends Game { alfa: number; stars: number; readyAt: number; turnover: number }
+const signed = (more?: object) => ({ initData: webApp()?.initData, ...more });
+export const getWallet = (): Promise<Purse> => call('/wallet', signed());
+export const openBox = (box: number): Promise<{ prize: Prize; wallet: Purse }> => call('/wallet/open', signed({ box }));
+export const exchangeStars = (): Promise<Purse> => call('/wallet/exchange', signed());
+export const getGame = (): Promise<Game> => call('/game', {});
+export const saveGame = (g: Game, key: string): Promise<Game> => call('/game', signed(g), key);

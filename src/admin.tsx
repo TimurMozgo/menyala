@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { safeLink, Slide } from './banners';
 import { CFG, Config, DEFAULTS, EXCHANGE, PrizeKind, saveConfig } from './config';
 import { BOXES, num } from './data';
 import { gramPrice } from './live';
 import { Operator } from './operator';
+import { Game, getGame, saveGame } from './server';
 import { Sheet } from './ui';
 
 const ALL_FIELDS = [
@@ -55,6 +56,15 @@ export function Admin() {
   const [part, setPart] = useState<Part>();
   const [pick, setPick] = useState<number>();
   const [sureReset, setSureReset] = useState(false);
+  // Боксы общие для всех и лежат на сервере.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { void getGame().then((g) => { Object.assign(CFG, g); setF((old) => ({ ...old, ...structuredClone(g) })); setVer((v) => v + 1); setLoaded(true); }, () => setMsg({ ok: false, text: 'Не загрузились боксы с сервера: проверьте интернет и откройте админку заново.' })); }, []);
+  const share = (c: Config) => {
+    const g: Game = { boxes: c.boxes, alfaPerStar: c.alfaPerStar, minWithdraw: c.minWithdraw };
+    let key = ''; try { key = sessionStorage.getItem('menyala-key') ?? ''; } catch { /* по подписи Telegram */ }
+    setMsg({ ok: true, text: 'Сохраняю…' });
+    void saveGame(g, key).then(() => setMsg({ ok: true, text: 'Сохранено для всех.' }), (e) => setMsg({ ok: false, text: e instanceof Error ? e.message : 'Не сохранилось.' }));
+  };
   const open = (p: Part) => { setPart(p); setPick(undefined); setMsg(undefined); setSureReset(false); };
   const edit = (change: (d: Config) => void) => { setF((old) => { const d = structuredClone(old); change(d); return d; }); setMsg(undefined); };
   // Стоимость приза: при обмене в гривнах, в магазине звёзд в звёздах (100 ALFA = 1 ★, GRAM по цене звезды 0.018 $).
@@ -73,7 +83,9 @@ export function Admin() {
   const save = () => {
     const bad = problem(f);
     if (bad) return setMsg({ ok: false, text: `Не сохранено: ${bad}` });
-    setMsg({ ok: true, text: saveConfig(f) ? 'Сохранено. Откройте приложение, чтобы увидеть.' : 'Применено, но браузер не дал сохранить: после перезагрузки всё вернётся.' });
+    const kept = saveConfig(f);
+    if (part === 'boxes') return loaded ? share(f) : setMsg({ ok: false, text: 'Боксы ещё не загрузились с сервера, откройте админку заново.' });
+    setMsg({ ok: true, text: kept ? 'Сохранено. Откройте приложение, чтобы увидеть.' : 'Применено, но браузер не дал сохранить: после перезагрузки всё вернётся.' });
   };
   const boxEditor = (i: number) => {
     const b = f.boxes[i]!;
@@ -118,6 +130,7 @@ export function Admin() {
     const next = structuredClone(DEFAULTS);
     setF(next); setVer(ver + 1);
     setMsg({ ok: true, text: saveConfig(next) ? 'Вернули начальные значения.' : 'Применено, но браузер не дал сохранить.' });
+    share(next);
   };
   const item = (key: number, title: string, sub: string, on: boolean, go: () => void) => (
     <button key={key} type="button" className="aitem" onClick={go}><span><b>{title}</b><small>{sub}</small></span><em className={on ? 'ok' : 'dim'}>{on ? 'вкл' : 'выкл'}</em><i>›</i></button>);
@@ -126,7 +139,7 @@ export function Admin() {
   return (
     <div className="app admin">
       <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
-      <p className="demo">Настройки боксов и баннеров пока действуют только в этом браузере.</p>
+      <p className="demo">Боксы действуют для всех. Баннеры пока только в этом браузере.</p>
       <div className="bd amenu">
         {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной']] as const).map(([k, sub]) => (
           <button key={k} type="button" className="abig" onClick={() => open(k)}><b>{TITLES[k]}</b><small>{sub}</small><i>›</i></button>))}

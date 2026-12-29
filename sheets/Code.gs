@@ -10,6 +10,15 @@ var ADMIN_ID = 8147881651; // Telegram ID, кому бот пишет о зая�
 var SITE = 'https://timurmozgo.github.io/menyala/zvezdy/';
 var BOT = 'MenyalaStarsBot';
 var EXEC = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
+var ALFA_PER_STAR = 5; // кэшбэк покупателю за каждую выданную звезду
+var ALFA_PER_FRIEND_STAR = 1; // пригласившему за каждую звезду друга
+var prize = function (kind, amount, chance) { return { kind: kind, amount: amount, chance: chance }; };
+var paidBox = function (price, k) { return { on: true, price: price, prizes: [prize('ALFA', 20 * k, 50), prize('STAR', k, 40), prize('STAR', 5 * k, 10)] }; };
+/** Боксы: в среднем платный возвращает 1 ★ с каждых 100 ALFA. Изменения из админки лежат в «Настройках», строка game. */
+var GAME = {
+  boxes: [{ on: true, price: 0, prizes: [prize('ALFA', 1, 60), prize('ALFA', 5, 30), prize('ALFA', 10, 10)] }, paidBox(100, 1), paidBox(500, 5), paidBox(2500, 25), paidBox(10000, 100)],
+  alfaPerStar: 8.2, minWithdraw: 15,
+};
 var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
 var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason']; // tg: проверенный Telegram ID клиента, reason: причина отказа
@@ -84,6 +93,7 @@ function move(o, to, who) {
   sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1).setValue(to);
   sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(String(Date.now()));
   addRow('Журнал', [new Date().toISOString(), o.no, who, was, to]);
+  if (to === 'done') reward(o); // из «done» переходов нет, значит начислим один раз
   return view(o);
 }
 /** Просроченные неоплаченные заявки закрываются при любом обращении к списку. */
@@ -161,6 +171,100 @@ function testBot() {
   if (!token) throw new Error('Добавьте BOT_TOKEN в свойства скрипта.');
   var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'post', payload: { chat_id: String(ADMIN_ID), text: 'Меняла: уведомления о заявках подключены.' }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) throw new Error('Telegram ответил: ' + res.getContentText());
+}
+
+/** Баланс ALFA, выигранные звёзды и бесплатный бокс. Ключ строки: проверенный Telegram ID. */
+var WALLET_COLS = ['tg', 'alfa', 'stars', 'readyAt', 'turnover'];
+function purse(tg) {
+  var s = sheet('Кошельки'), rows = s ? s.getDataRange().getDisplayValues() : [];
+  for (var i = 1; i < rows.length; i++) if (String(rows[i][0]) === tg) {
+    var n = function (k) { return Number(String(rows[i][k]).replace(',', '.')) || 0; };
+    return { row: i + 1, tg: tg, alfa: n(1), stars: n(2), readyAt: n(3), turnover: n(4) };
+  }
+  return { row: 0, tg: tg, alfa: 0, stars: 0, readyAt: 0, turnover: 0 };
+}
+function keep(w) {
+  if (!sheet('Кошельки')) { SpreadsheetApp.getActive().insertSheet('Кошельки'); addRow('Кошельки', WALLET_COLS); }
+  var values = WALLET_COLS.map(function (c) { return String(typeof w[c] === 'number' ? Math.round(w[c] * 1e4) / 1e4 : w[c]); });
+  if (w.row) sheet('Кошельки').getRange(w.row, 1, 1, values.length).setNumberFormat('@').setValues([values]);
+  else addRow('Кошельки', values);
+}
+function give(tg, alfa, stars, why) {
+  var w = purse(tg);
+  w.alfa += alfa; w.turnover += stars;
+  keep(w);
+  addRow('Журнал', [new Date().toISOString(), why, 'ALFA', tg, alfa]);
+}
+/** Кэшбэк и бонус за друга: только после выдачи звёзд, чтобы отклонённая заявка ничего не принесла. */
+function reward(o) {
+  if (!o.tg) return;
+  var stars = Number(o.stars);
+  give(o.tg, stars * ALFA_PER_STAR, stars, o.no);
+  var friend = friends().filter(function (f) { return f.id === o.tg; })[0];
+  if (friend) give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, o.no);
+}
+
+function game() {
+  var row = sheet('Настройки').getDataRange().getDisplayValues().filter(function (r) { return r[0] === 'game'; })[0];
+  return row ? JSON.parse(row[1]) : GAME;
+}
+function saveGame(body, key) {
+  var secret = PropertiesService.getScriptProperties().getProperty('OPERATOR_KEY') || '';
+  if (!(secret.length >= 16 && key === secret) && tgId(body.initData, 86400) !== String(ADMIN_ID)) { Utilities.sleep(1500); refuse('Это может только админ. Откройте из Telegram или войдите по ключу.'); }
+  var bad = function () { refuse('Проверьте боксы: цены, призы и шансы (в каждом боксе 100%).'); };
+  var positive = function (x) { return typeof x === 'number' && x > 0 && x <= 1000000; };
+  if (!Array.isArray(body.boxes) || body.boxes.length !== 5 || !positive(body.alfaPerStar) || !(body.minWithdraw >= 15)) bad();
+  var boxes = body.boxes.map(function (b, i) {
+    if (i ? !(positive(b.price) && b.price % 1 === 0) : b.price !== 0) bad(); // первый бокс всегда бесплатный
+    if (!b.prizes || !b.prizes.length || b.prizes.length > 10) bad();
+    var sum = 0;
+    var prizes = b.prizes.map(function (x) {
+      if (['ALFA', 'STAR'].indexOf(x.kind) < 0 || !positive(x.amount) || !positive(x.chance)) bad();
+      sum += x.chance;
+      return prize(x.kind, x.amount, x.chance);
+    });
+    if (Math.abs(sum - 100) > 0.001) bad();
+    return { on: b.on === true, price: b.price, prizes: prizes };
+  });
+  var next = { boxes: boxes, alfaPerStar: body.alfaPerStar, minWithdraw: Number(body.minWithdraw) };
+  var s = sheet('Настройки'), names = s.getDataRange().getDisplayValues().map(function (r) { return r[0]; });
+  var at = names.indexOf('game') + 1 || s.getLastRow() + 1;
+  s.getRange(at, 1, 1, 2).setNumberFormat('@').setValues([['game', JSON.stringify(next)]]);
+  return next;
+}
+/** Всё про боксы решает сервер: приложение только показывает ролик и то, что выпало. */
+function wallet(p, body) {
+  var me = tgId(body.initData);
+  if (!me) refuse('Боксы и ALFA работают только внутри Telegram.');
+  var g = game(), w = purse(me);
+  var show = function () { return { alfa: w.alfa, stars: w.stars, readyAt: w.readyAt, turnover: w.turnover, boxes: g.boxes, alfaPerStar: g.alfaPerStar, minWithdraw: g.minWithdraw }; };
+  if (p.length === 1) return show();
+  if (p[1] === 'open') {
+    var box = g.boxes[body.box];
+    if (!box || !box.on) refuse('Этот бокс сейчас закрыт.');
+    if (!box.price) {
+      if (w.readyAt > Date.now()) refuse('Бесплатный бокс ещё не готов.');
+      w.readyAt = Date.now() + 86400000;
+    } else {
+      if (w.alfa < box.price) refuse('Не хватает ALFA.');
+      w.alfa -= box.price;
+    }
+    var roll = Math.random() * 100, won = box.prizes[box.prizes.length - 1];
+    for (var i = 0; i < box.prizes.length; i++) { roll -= box.prizes[i].chance; if (roll < 0) { won = box.prizes[i]; break; } }
+    if (won.kind === 'STAR') w.stars += won.amount; else w.alfa += won.amount;
+    keep(w);
+    addRow('Журнал', [new Date().toISOString(), 'бокс ' + body.box, won.kind, me, won.amount]);
+    return { prize: won, wallet: show() };
+  }
+  if (p[1] === 'exchange') {
+    var got = Math.floor(w.stars * g.alfaPerStar);
+    if (!got) refuse('Пока нечего менять.');
+    w.alfa += got; w.stars = 0;
+    keep(w);
+    addRow('Журнал', [new Date().toISOString(), 'обмен звёзд', 'ALFA', me, got]);
+    return show();
+  }
+  refuse('Нет такого адреса.');
 }
 
 /** Что написать клиенту после решения по заявке. */
@@ -258,7 +362,8 @@ function hook(e) {
       var lock = LockService.getScriptLock();
       lock.waitLock(20000);
       try { addFriend(m.from, m.text.split(/\s+/)[1] || ''); } finally { lock.releaseLock(); }
-      send('sendMessage', { chat_id: String(m.chat.id), text: 'Добро пожаловать в «Менялу»! Здесь покупают звёзды Telegram за USDT.', reply_markup: JSON.stringify({ inline_keyboard: [[{ text: '⭐ Открыть Менялу', web_app: { url: SITE + '?v=6' } }]] }) });
+      var from = m.text.split(/\s+/)[1] === 'barsetka' ? '&barsetka' : ''; // из игры сразу к бесплатному боксу
+      send('sendMessage', { chat_id: String(m.chat.id), text: 'Добро пожаловать в «Менялу»! Здесь покупают звёзды Telegram за USDT.', reply_markup: JSON.stringify({ inline_keyboard: [[{ text: '⭐ Открыть Менялу', web_app: { url: SITE + '?v=7' + from } }]] }) });
     }
   } catch (err) { console.error(err); }
   return HtmlService.createHtmlOutput('ok');
@@ -290,6 +395,8 @@ function route(path, body, key) {
   body = body || {};
   if (p[0] === 'config') { var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
   if (p[0] === 'orders' && p.length === 1) return create(body);
+  if (p[0] === 'wallet') return wallet(p, body);
+  if (p[0] === 'game') return body.boxes ? saveGame(body, key) : game();
   if (p[0] === 'friends') {
     var me = tgId(body.initData);
     if (!me) refuse('Откройте приложение в Telegram, чтобы получить ссылку.');
