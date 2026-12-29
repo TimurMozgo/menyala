@@ -23,6 +23,7 @@ import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
 import { preload, Sheet, Top } from './ui';
 import { refLink } from './ref';
+import { hasKey, isOwner } from './owner';
 import stamp from './art/stamp.webp';
 import { Ava, tgUser, Tutorial } from './tutorial';
 import './fonts.css';
@@ -205,6 +206,7 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
     {item('prizes', TITLES.prizes, `${num(wallet.stars)} ★ из боксов`)}
     {item('friend', TITLES.friend, 'Твоя ссылка для друзей')}
     {item('more', TITLES.more, 'Звук и обучалка')}
+    {isOwner() && <a className="pl menu" href="#admin"><span><b>Админка</b><small>Видите только вы</small></span><i aria-hidden="true">›</i></a>}
     {part && <Sheet title={TITLES[part]} onClose={() => setPart(undefined)}>
       {part === 'orders' && <>
         {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
@@ -365,6 +367,9 @@ function Root() {
     tg()?.ready?.(); tg()?.expand?.();
     return () => removeEventListener('hashchange', on);
   }, []);
-  return hash === '#admin' ? <Admin /> : hash === '#operator' ? <Operator /> : <App />;
+  // Админка открывается хозяину в Telegram или тому, чей ключ принял сервер; остальным показываем вход.
+  const [, seen] = useState(0);
+  if (hash === '#admin') return isOwner() || hasKey() ? <Admin /> : <Operator entered={() => seen((n) => n + 1)} />;
+  return hash === '#operator' ? <Operator /> : <App />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

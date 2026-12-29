@@ -325,3 +325,4 @@ a.ghost{text-decoration:none}
 /* Кабинет: категории плашками, открываются окном снизу. */
 .app:not(.admin) .pl.menu{flex-direction:row;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:16px 22px}
 .pl.menu span{display:flex;flex-direction:column;gap:2px}.pl.menu i{font-style:normal;font-size:26px;color:#ffd97a}
+a.pl.menu{display:flex;color:inherit;text-decoration:none}

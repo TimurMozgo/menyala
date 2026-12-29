@@ -7,7 +7,7 @@ const read = () => { try { return sessionStorage.getItem('menyala-key') ?? ''; }
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получилось.');
 
 /** embedded: тот же экран внутри выезжающего раздела админки, без своей шапки. */
-export function Operator({ embedded }: { embedded?: boolean }) {
+export function Operator({ embedded, entered }: { embedded?: boolean; entered?(): void }) {
   const [key, setKey] = useState(read());
   const [typed, setTyped] = useState('');
   const [orders, setOrders] = useState<StarOrder[]>([]);
@@ -29,7 +29,7 @@ export function Operator({ embedded }: { embedded?: boolean }) {
   }, [key]);
   const enter = async () => {
     setMsg('');
-    try { await load(typed.trim()); try { sessionStorage.setItem('menyala-key', typed.trim()); } catch { /* до перезагрузки */ } setKey(typed.trim()); } catch (e) { setMsg(text(e)); }
+    try { await load(typed.trim()); try { sessionStorage.setItem('menyala-key', typed.trim()); } catch { /* до перезагрузки */ } setKey(typed.trim()); entered?.(); } catch (e) { setMsg(text(e)); }
   };
   const move = async (o: StarOrder, to: Status) => {
     // Первый клик взводит кнопку, второй подтверждает: деньги назад не отмотать.
