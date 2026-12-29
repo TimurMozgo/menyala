@@ -15,6 +15,8 @@ import { Admin } from './admin';
 import { Operator } from './operator';
 import { Friends, getFriends, getOrder, StarOrder, STATUS, TONE } from './server';
 import { Decide } from './decide';
+import { username } from './check';
+import { UserPic } from './userpic';
 import { BuyStars, openOrders, pastOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
@@ -234,7 +236,7 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
           <div className={`pl field ${linkCopied ? 'copied' : ''}`}><small>Ваша ссылка</small><span className="row"><span className="mono">{invite.link}</span></span></div>
           <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(invite.link).then(() => { setNote(''); setLinkCopied(true); }, () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
           <b>Пришли по вашей ссылке: {invite.friends.length}</b>
-          {invite.friends.map((f, i) => <div key={i} className="pl row"><span>{f.username ? `@${f.username}` : f.name || 'Без имени'}</span><span className="dim">{new Date(f.when).toLocaleDateString('ru-RU')}</span></div>)}
+          {invite.friends.map((f, i) => <div key={i} className="pl row friend"><span>{username(f.username) ? <UserPic name={f.username} /> : <span className="userpic"><i aria-hidden="true">{(f.name || '?')[0]!.toUpperCase()}</i></span>}{f.username ? `@${f.username}` : f.name || 'Без имени'}</span><span className="dim">{new Date(f.when).toLocaleDateString('ru-RU')}</span></div>)}
           {!invite.friends.length && <p className="dim">Пока никого.</p>}
         </>}
       </>}
