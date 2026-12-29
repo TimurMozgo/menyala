@@ -3,6 +3,8 @@ import { safeLink, Slide } from './banners';
 import { CFG, Config, DEFAULTS, EXCHANGE, PrizeKind, saveConfig } from './config';
 import { BOXES, num } from './data';
 import { gramPrice } from './live';
+import { Operator } from './operator';
+import { Sheet } from './ui';
 
 const ALL_FIELDS = [
   ['usdSell', 'Мы продаём $ (по нему клиент покупает)', '₴'], ['usdBuy', 'Мы покупаем $ (по нему клиент продаёт нам)', '₴'], ['gramUsd', 'Цена GRAM для расчёта призов (обмен идёт по Binance)', '$'], 
@@ -44,10 +46,16 @@ function problem(c: Config): string {
   return wrong >= 0 ? `у баннера ${wrong + 1} неверная ссылка.` : '';
 }
 
+type Part = 'money' | 'boxes' | 'banners';
+
 export function Admin() {
   const [f, setF] = useState<Config>(() => structuredClone(CFG));
   const [ver, setVer] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  const [part, setPart] = useState<Part>();
+  const [pick, setPick] = useState<number>();
+  const [sureReset, setSureReset] = useState(false);
+  const open = (p: Part) => { setPart(p); setPick(undefined); setMsg(undefined); setSureReset(false); };
   const edit = (change: (d: Config) => void) => { setF((old) => { const d = structuredClone(old); change(d); return d; }); setMsg(undefined); };
   // Стоимость приза: при обмене в гривнах, в магазине звёзд в звёздах (100 ALFA = 1 ★, GRAM по цене звезды 0.018 $).
   const worth = (kind: PrizeKind) => {
@@ -67,31 +75,12 @@ export function Admin() {
     if (bad) return setMsg({ ok: false, text: `Не сохранено: ${bad}` });
     setMsg({ ok: true, text: saveConfig(f) ? 'Сохранено. Откройте приложение, чтобы увидеть.' : 'Применено, но браузер не дал сохранить: после перезагрузки всё вернётся.' });
   };
-  return (
-    <div className="app admin">
-      <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#operator">Заявки</a><a className="chip" href="#">Открыть приложение</a></header>
-      <p className="demo">Макет: настройки сохраняются только в этом браузере, пароля пока нет.</p>
-      <div key={ver} className="bd">
-        {EXCHANGE && <section className="pl">
-          <h2>Оператор и реквизиты</h2>
-          <button type="button" className={`opbtn ${f.operator ? 'on' : ''}`} aria-pressed={f.operator} onClick={toggleOperator}>● {f.operator ? 'Оператор онлайн' : 'Оператор офлайн'}<small>Нажми, чтобы {f.operator ? 'уйти в офлайн' : 'выйти на связь'}</small></button>
-          <label className="af"><span>Карта, куда клиент платит</span><input value={f.card} onChange={(e) => edit((d) => { d.card = e.target.value; })} /></label>
-          <label className="af"><span>Наш кошелёк TON для продажи</span><input value={f.wallet} onChange={(e) => edit((d) => { d.wallet = e.target.value; })} /></label>
-        </section>}
-        {!EXCHANGE && <section className="pl">
-          <h2>Цена, кошелёк и заявки</h2>
-          <p className="sm dim">Цена звезды, наш кошелёк и приём заявок настраиваются на странице заявок.</p>
-          <a className="chip" href="#operator">Открыть заявки</a>
-        </section>}
-        <section className="pl">
-          <h2>{EXCHANGE ? 'Курсы и правила' : 'Звёзды в кабинете'}</h2>
-          {FIELDS.map(([k, label, unit]) => <label key={k} className="af"><span>{label}, {unit}</span><Num label={label} value={f[k]} set={(n) => edit((d) => { d[k] = n; })} /></label>)}
-        </section>
-        {f.boxes.map((b, i) => {
+  const boxEditor = (i: number) => {
+    const b = f.boxes[i]!;
           const price = b.price / (EXCHANGE ? 10 : 100), avg = b.prizes.reduce((s, x) => s + (x.chance / 100) * x.amount * worth(x.kind), 0), sum = b.prizes.reduce((s, x) => s + (x.chance || 0), 0);
           return (
-            <section key={i} className="pl">
-              <h2>{BOXES[i]!.name}: {BOXES[i]!.who}</h2>
+            <section className="pl">
+              <h2>{BOXES[i]!.who}</h2>
               <label className="check"><input type="checkbox" checked={b.on} onChange={(e) => edit((d) => { d.boxes[i]!.on = e.target.checked; })} />Включён</label>
               {i > 0 && <label className="af"><span>Цена, ALFA</span><Num label="Цена" value={b.price} set={(n) => edit((d) => { d.boxes[i]!.price = n; })} /></label>}
               <div className="arow dim"><span>Что</span><span>Сколько</span><span>Шанс %</span><span /></div>
@@ -107,24 +96,72 @@ export function Admin() {
                 Шансы: {num(sum)}%. Средний приз {Number.isFinite(avg) ? num(avg) : '?'} {unit}{i ? ` при цене бокса ${num(price)} ${unit}${avg > price + 1e-9 ? ': раздаёте больше, чем берёте' : ''}` : ''}.
               </p>
             </section>);
-        })}
-        <section className="pl">
-          <h2>{EXCHANGE ? 'Баннеры во вкладке «Фарт»' : 'Баннеры на главной и в «Фарте»'}</h2>
-          {f.banners.map((b, i) => (
-            <fieldset key={i}>
+  };
+  const bannerEditor = (i: number) => {
+    const b = f.banners[i]!;
+    return (
+            <fieldset>
               <legend>Баннер {i + 1}</legend>
               <label className="check"><input type="checkbox" checked={b.on} onChange={(e) => edit((d) => { d.banners[i]!.on = e.target.checked; })} />Показывать</label>
               <div className="preview"><Slide banner={b} index={i} /></div>
               <label className="ghost mini">Загрузить картинку<input type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void shrink(file).then((image) => edit((d) => { d.banners[i]!.image = image; }), () => setMsg({ ok: false, text: 'Не получилось прочитать картинку. Нужен PNG, JPG или WEBP.' })); }} /></label>
               {b.image && <button className="ghost mini" onClick={() => edit((d) => { d.banners[i]!.image = ''; })}>Убрать картинку</button>}
               {([['title', 'Название'], ['text', 'Описание'], ['link', 'Ссылка']] as const).map(([k, label]) => <label key={k} className="af"><span>{label}</span><input value={b[k]} maxLength={k === 'link' ? 300 : 60} onChange={(e) => edit((d) => { d.banners[i]![k] = e.target.value; })} /></label>)}
-            </fieldset>))}
+            </fieldset>
+    );
+  };
+  const dirty = JSON.stringify(f) !== JSON.stringify(CFG);
+  const reset = () => {
+    // Первый клик взводит кнопку: начальные значения затирают боксы и баннеры.
+    if (!sureReset) return setSureReset(true);
+    setSureReset(false);
+    const next = structuredClone(DEFAULTS);
+    setF(next); setVer(ver + 1);
+    setMsg({ ok: true, text: saveConfig(next) ? 'Вернули начальные значения.' : 'Применено, но браузер не дал сохранить.' });
+  };
+  const item = (key: number, title: string, sub: string, on: boolean, go: () => void) => (
+    <button key={key} type="button" className="aitem" onClick={go}><span><b>{title}</b><small>{sub}</small></span><em className={on ? 'ok' : 'dim'}>{on ? 'вкл' : 'выкл'}</em><i>›</i></button>);
+  const saver = <div className="asheetsave">{msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.text}</p>}<button className="gold" onClick={save}>Сохранить</button></div>;
+  const TITLES: Record<Part, string> = { money: EXCHANGE ? 'Оператор и курсы' : 'Цена, кошелёк и заявки', boxes: 'Боксы и звёзды', banners: 'Баннеры' };
+  return (
+    <div className="app admin">
+      <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
+      <p className="demo">Макет: настройки боксов и баннеров сохраняются только в этом браузере, пароля пока нет.</p>
+      <div className="bd amenu">
+        {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной']] as const).map(([k, sub]) => (
+          <button key={k} type="button" className="abig" onClick={() => open(k)}><b>{TITLES[k]}</b><small>{sub}</small><i>›</i></button>))}
+        {dirty && <p className="warn sm">Есть несохранённые изменения: откройте раздел и нажмите «Сохранить».</p>}
+        <button className="ghost mini" onClick={reset}>{sureReset ? 'Точно? Боксы и баннеры станут как вначале' : 'Вернуть начальные значения'}</button>
+        {!part && msg && <p className={`sm ${msg.ok ? 'ok' : 'warn'}`} role="status">{msg.text}</p>}
+      </div>
+      {part && <Sheet title={TITLES[part]} onClose={() => { setPart(undefined); setMsg(undefined); }}>
+        <div className="asheet" key={`${part}-${pick ?? 'list'}-${ver}`}>
+          {pick !== undefined && <button type="button" className="chip aback" onClick={() => { setPick(undefined); setMsg(undefined); }}>‹ Все {part === 'boxes' ? 'боксы' : 'баннеры'}</button>}
+          {part === 'money' && (EXCHANGE ? <>
+        <section className="pl">
+          <h2>Оператор и реквизиты</h2>
+          <button type="button" className={`opbtn ${f.operator ? 'on' : ''}`} aria-pressed={f.operator} onClick={toggleOperator}>● {f.operator ? 'Оператор онлайн' : 'Оператор офлайн'}<small>Нажми, чтобы {f.operator ? 'уйти в офлайн' : 'выйти на связь'}</small></button>
+          <label className="af"><span>Карта, куда клиент платит</span><input value={f.card} onChange={(e) => edit((d) => { d.card = e.target.value; })} /></label>
+          <label className="af"><span>Наш кошелёк TON для продажи</span><input value={f.wallet} onChange={(e) => edit((d) => { d.wallet = e.target.value; })} /></label>
         </section>
-      </div>
-      <div className="bd">
-        <button className="ghost" onClick={() => { setF(structuredClone(DEFAULTS)); setVer(ver + 1); setMsg({ ok: true, text: 'Подставлены начальные значения. Нажмите «Сохранить».' }); }}>Вернуть начальные значения</button>
-      </div>
-      <div className="asave">{msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.text}</p>}<button className="gold" onClick={save}>Сохранить</button></div>
+        <section className="pl">
+          <h2>{EXCHANGE ? 'Курсы и правила' : 'Звёзды в кабинете'}</h2>
+          {FIELDS.map(([k, label, unit]) => <label key={k} className="af"><span>{label}, {unit}</span><Num label={label} value={f[k]} set={(n) => edit((d) => { d[k] = n; })} /></label>)}
+        </section>
+          {saver}</> : <Operator embedded />)}
+          {part === 'boxes' && (pick === undefined ? <>
+            {f.boxes.map((b, i) => item(i, BOXES[i]!.name, i ? `${num(b.price || 0)} ALFA` : 'бесплатно', b.on, () => setPick(i)))}
+{!EXCHANGE && <section className="pl">
+          <h2>{EXCHANGE ? 'Курсы и правила' : 'Звёзды в кабинете'}</h2>
+          {FIELDS.map(([k, label, unit]) => <label key={k} className="af"><span>{label}, {unit}</span><Num label={label} value={f[k]} set={(n) => edit((d) => { d[k] = n; })} /></label>)}
+        </section>}
+            {saver}
+          </> : <>{boxEditor(pick)}{saver}</>)}
+          {part === 'banners' && (pick === undefined
+            ? f.banners.map((b, i) => item(i, b.title || `Баннер ${i + 1}`, b.link || 'без ссылки', b.on, () => setPick(i)))
+            : <>{bannerEditor(pick)}{saver}</>)}
+        </div>
+      </Sheet>}
     </div>
   );
 }

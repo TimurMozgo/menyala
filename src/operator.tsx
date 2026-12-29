@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { num } from './data';
 import { DEMO, MOVES, operList, operMove, OperSettings, operSave, StarOrder, Status, STATUS } from './server';
 
@@ -6,7 +6,8 @@ import { DEMO, MOVES, operList, operMove, OperSettings, operSave, StarOrder, Sta
 const read = () => { try { return sessionStorage.getItem('menyala-key') ?? ''; } catch { return ''; } };
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получилось.');
 
-export function Operator() {
+/** embedded: тот же экран внутри выезжающего раздела админки, без своей шапки. */
+export function Operator({ embedded }: { embedded?: boolean }) {
   const [key, setKey] = useState(DEMO ? 'demo' : read());
   const [typed, setTyped] = useState('');
   const [orders, setOrders] = useState<StarOrder[]>([]);
@@ -43,9 +44,10 @@ export function Operator() {
     try { setForm(await operSave(key, next)); setMsg('Сохранено.'); } catch (e) { setMsg(text(e)); }
     setBusy(false);
   };
-  if (!key) return (<div className="app admin"><header className="top"><strong>Оператор</strong></header><div className="bd"><section className="pl">
+  const page = (body: ReactNode) => embedded ? <>{body}</> : <div className="app admin"><header className="top"><strong>Оператор</strong><a className="chip" href="#admin">Админка</a><a className="chip" href="#">Приложение</a></header>{body}</div>;
+  if (!key) return page(<div className="bd"><section className="pl">
     <label className="af"><span>Ключ оператора</span><input type="password" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void enter(); }} /></label>
-    {msg && <p className="warn" role="status">{msg}</p>}<button className="gold" disabled={!typed.trim()} onClick={() => void enter()}>Войти</button></section></div></div>);
+    {msg && <p className="warn" role="status">{msg}</p>}<button className="gold" disabled={!typed.trim()} onClick={() => void enter()}>Войти</button></section></div>);
   const hot = orders.filter((o) => ['check', 'payout', 'dispute'].includes(o.status)), rest = orders.filter((o) => !hot.includes(o));
   const card = (o: StarOrder) => (
     <section key={o.id} className="pl">
@@ -57,8 +59,7 @@ export function Operator() {
       {o.status === 'payout' && <a className="ghost mini" href="https://fragment.com/stars/buy" target="_blank" rel="noopener noreferrer">Открыть Fragment</a>}
       {MOVES[o.status].map(([to, label]) => <button key={to} className={`${to === 'dispute' || to === 'refund' ? 'ghost' : 'gold'} mini`} disabled={busy} onClick={() => void move(o, to)}>{sure === o.id + to ? 'Точно? Нажмите ещё раз' : label}</button>)}
     </section>);
-  return (<div className="app admin">
-    <header className="top"><strong>Оператор</strong><a className="chip" href="#admin">Боксы и баннеры</a><a className="chip" href="#">Приложение</a></header>
+  return page(<>
     {DEMO && <p className="demo">Проба: заявки только из этого браузера, ключ не нужен.</p>}
     <div className="bd">
       {msg && <p className="note" role="status">{msg}</p>}
@@ -72,5 +73,5 @@ export function Operator() {
       <h2>В работе: {hot.length}</h2>{hot.map(card)}
       <h2>Остальные</h2>{rest.length ? rest.map(card) : <p className="dim">Пока пусто.</p>}
     </div>
-  </div>);
+  </>);
 }
