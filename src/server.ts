@@ -1,7 +1,7 @@
 import { invitedBy } from './ref';
 
 /** Адрес сервера заявок: функция Supabase или веб-приложение Google Таблицы. */
-const API: string = 'https://kvkjjokkpjbwsvttsapz.supabase.co/functions/v1/menyala';
+const API: string = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
 
 export type Status = 'wait' | 'check' | 'payout' | 'done' | 'closed' | 'dispute' | 'refund';
 export interface StarOrder { id: string; no: number; username: string; stars: number; amount: string; wallet: string; status: Status; created: number; deadline: number }
