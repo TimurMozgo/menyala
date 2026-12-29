@@ -8,11 +8,10 @@ import { num } from './data';
 import { feel, playWin } from './fx';
 import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
 import { Sheet, Top } from './ui';
-import { invitedBy } from './ref';
 import { UserPic } from './userpic';
 
 const tg = () => (window as any).Telegram?.WebApp;
-/** Внутри Telegram за USDT не продаём: по правилам Telegram оплата только на сайте. */
+/** Покупка идёт и внутри Telegram: так решил владелец. Там ссылки ton:// не открываются, поэтому кнопки кошелька нет. */
 const inTelegram = () => !!tg()?.initData;
 const query = new URLSearchParams(location.search);
 export const starsLink = query.has('stars');
@@ -62,8 +61,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
   };
   const go = () => {
     feel('tap');
-    if (!inTelegram()) return setAsk(true);
-    tg().openLink(`${location.origin}${location.pathname}?stars=${n}&to=${to.replace('@', '')}${invitedBy() && `&ref=${invitedBy()}`}`);
+    setAsk(true);
   };
   return (<><Top title="Звёзды Telegram" back={back} /><div className="bd">
     <div className="starhead">
@@ -79,7 +77,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
     {(note || fail) && <p className="note" role="status">{note || fail}</p>}
     <div className="sp" />
     {count && n < 50 && <p className="warn sm" role="status">Минимум 50 звёзд.</p>}
-    <button className="gold" disabled={!ready || !shop?.operator} onClick={go}>{inTelegram() ? 'Купить на сайте' : `Купить за ${num(cost)} USDT`}</button>
+    <button className="gold" disabled={!ready || !shop?.operator} onClick={go}>Купить за {num(cost)} USDT</button>
     {ask && <Sheet title="Всё верно?" onClose={() => setAsk(false)}>
       <p className="dim">{num(n)} звёзд занесём сюда:</p>
       <UserPic name={to} big />
@@ -128,7 +126,7 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     <p className="dim sm center">По точной сумме и комментарию мы узнаём ваш перевод. {num(o.stars)} ★ для @{o.username}.</p>
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
-    <a className="ghost" href={`ton://transfer/${o.wallet}?jetton=${USDT}&amount=${Math.round(Number(o.amount) * 1e6)}&text=${o.no}`}>Открыть кошелёк</a>
+    {!inTelegram() && <a className="ghost" href={`ton://transfer/${o.wallet}?jetton=${USDT}&amount=${Math.round(Number(o.amount) * 1e6)}&text=${o.no}`}>Открыть кошелёк</a>}
     <button className="green" disabled={busy} onClick={() => void act(paidOrder)}>Я занёс</button>
     <button className="link" disabled={busy} onClick={() => void act(cancelOrder)}>Отменить заявку</button>
   </div></>);
