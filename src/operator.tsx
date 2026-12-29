@@ -55,7 +55,7 @@ export function Operator({ embedded, entered }: { embedded?: boolean; entered?()
       <div className="row"><span className="dim">Должно прийти</span><b>{o.amount} USDT</b></div>
       <div className="row"><span className="dim">Выдать</span><b>{num(o.stars)} ★ → @{o.username}</b></div>
       <div className="dim sm">Создана {new Date(o.created).toLocaleString('ru-RU')}, комментарий к переводу: {o.no}</div>
-      {o.status === 'check' && <p className="sm dim">Сначала найдите перевод в MyWallet: точная сумма, монета USDT, сеть TON.</p>}
+      {o.status === 'check' && <p className="sm dim">Скрин можно подделать. Сначала найдите перевод в MyWallet: точная сумма, монета USDT, сеть TON.</p>}
       {o.status === 'payout' && <a className="ghost mini" href="https://fragment.com/stars/buy" target="_blank" rel="noopener noreferrer">Открыть Fragment</a>}
       {MOVES[o.status].map(([to, label]) => <button key={to} className={`${to === 'dispute' || to === 'refund' ? 'ghost' : 'gold'} mini`} disabled={busy} onClick={() => void move(o, to)}>{sure === o.id + to ? 'Точно? Нажмите ещё раз' : label}</button>)}
     </section>);

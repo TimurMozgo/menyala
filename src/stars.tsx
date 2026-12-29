@@ -9,6 +9,7 @@ import { feel, playWin } from './fx';
 import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
 import { Sheet, Top } from './ui';
 import { UserPic } from './userpic';
+import { shrinkReceipt } from './receipt';
 
 const tg = () => (window as any).Telegram?.WebApp;
 /** Покупка идёт и внутри Telegram: так решил владелец. Там ссылки ton:// не открываются, поэтому кнопки кошелька нет. */
@@ -97,6 +98,12 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string[]>([]);
+  const [receipt, setReceipt] = useState('');
+  const attach = (file?: File) => {
+    if (!file) return;
+    setNote('');
+    void shrinkReceipt(file).then(setReceipt, () => setNote('Не получилось прочитать картинку. Нужен скрин в PNG или JPG.'));
+  };
   const live = o.status !== 'done' && o.status !== 'refund';
   useEffect(() => {
     if (!live) return;
@@ -118,7 +125,7 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
     <button className="gold" onClick={again}>Создать новую заявку</button>
-    <button className="ghost" disabled={busy} onClick={() => void act(paidOrder)}>Я уже перевёл</button>
+    <button className="ghost" disabled={busy} onClick={() => void act((id) => paidOrder(id))}>Я уже перевёл</button>
   </div></>);
   if (o.status === 'wait') return (<><Top title="Оплата" back={home} /><div className="bd">
     <div className="timer" role="timer">{clock(o.deadline - now)}</div>
@@ -126,10 +133,15 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     {line('Кошелёк, только сеть TON', o.wallet, 'mono')}
     {line('Комментарий к переводу', String(o.no), 'big')}
     <p className="dim sm center">По точной сумме и комментарию мы узнаём ваш перевод. {num(o.stars)} ★ для @{o.username}.</p>
+    <label className={`pl field receipt ${receipt ? 'copied' : ''}`}><small>Скрин оплаты</small><span className="row">
+      {receipt && <img src={`data:image/jpeg;base64,${receipt}`} alt="Прикреплённый скрин" />}
+      <span>{receipt ? 'Прикреплён, нажми чтобы заменить' : 'Нажми и прикрепи скрин'}</span>
+      <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; attach(f); }} />
+    </span></label>
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
     {!inTelegram() && <a className="ghost" href={`ton://transfer/${o.wallet}?jetton=${USDT}&amount=${Math.round(Number(o.amount) * 1e6)}&text=${o.no}`}>Открыть кошелёк</a>}
-    <button className="green" disabled={busy} onClick={() => void act(paidOrder)}>Я занёс</button>
+    <button className="green" disabled={busy || !receipt} onClick={() => void act((id) => paidOrder(id, receipt))}>{busy ? 'Отправляю…' : receipt ? 'Я занёс' : 'Сначала прикрепи скрин'}</button>
     <button className="link" disabled={busy} onClick={() => void act(cancelOrder)}>Отменить заявку</button>
   </div></>);
   const done = o.status === 'done', mid = o.status === 'payout';

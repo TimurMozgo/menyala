@@ -32,7 +32,11 @@ async function call<T>(path: string, body?: unknown, key?: string): Promise<T> {
 export const getShop = (): Promise<Shop> => call('/config');
 export const createOrder = (username: string, stars: number): Promise<StarOrder> => call('/orders', { username, stars, ref: invitedBy() });
 export const getOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}`);
-export const paidOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}/paid`, {});
+/** receipt: сжатый скрин оплаты (JPEG в base64), бот пересылает его админу. */
+export const paidOrder = (id: string, receipt = ''): Promise<StarOrder> => {
+  const u = (window as any).Telegram?.WebApp?.initDataUnsafe?.user;
+  return call(`/orders/${id}/paid`, { receipt, from: { id: u?.id, username: u?.username } });
+};
 export const cancelOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}/cancel`, {});
 export const operList = (key: string): Promise<{ settings: OperSettings; orders: StarOrder[] }> => call('/operator', undefined, key);
 export const operMove = (key: string, o: StarOrder, status: Status): Promise<StarOrder> => call(`/operator/orders/${o.id}`, { was: o.status, status }, key);

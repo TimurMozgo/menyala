@@ -6,6 +6,9 @@
  * 4. Развернуть → Новое развертывание → Веб-приложение: выполнять «от моего имени», доступ «Все».
  * Ключ хранится только в свойствах скрипта, не в таблице и не в коде.
  */
+var ADMIN_ID = 8147881651; // Telegram ID, кому бот пишет о заявках
+var SITE = 'https://timurmozgo.github.io/menyala/zvezdy/';
+var note = null; // сообщение админу: отправляется после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
 var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated'];
 var MOVES = { wait: ['check'], check: ['payout', 'dispute'], payout: ['done', 'dispute'], dispute: ['payout', 'refund'], closed: ['dispute'], done: [], refund: [] };
@@ -29,9 +32,13 @@ function doGet() { return reply({ ok: 'Меняла: сервер заявок �
 function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
+    note = null;
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
-    try { return reply(route(String(q.path || ''), q.body, String(q.key || ''))); } finally { lock.releaseLock(); }
+    var result;
+    try { result = route(String(q.path || ''), q.body, String(q.key || '')); } finally { lock.releaseLock(); }
+    if (note) notify(note.order, note.receipt, note.from);
+    return reply(result);
   } catch (err) {
     if (!err.refuse) console.error(err);
     return reply({ error: err.refuse ? err.message : 'Сервер споткнулся, попробуйте ещё раз.' });
@@ -87,6 +94,39 @@ function find(list, id) {
   return o;
 }
 
+/**
+ * Пишет админу в Telegram. Токен бота лежит в свойствах скрипта BOT_TOKEN.
+ * Заявка уже сохранена: если Telegram не ответил, она всё равно видна в админке.
+ */
+function notify(o, receipt, from) {
+  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+  if (!token) return;
+  var who = /^[a-zA-Z0-9_]{4,32}$/.test(from.username) ? '@' + from.username : 'не назвался';
+  if (from.id % 1 === 0 && from.id > 0) who += ' · ID ' + from.id;
+  var text = [
+    (o.status === 'dispute' ? 'Спор (оплата после закрытия): заявка №' : 'Новая заявка №') + o.no,
+    'Клиент: ' + who,
+    'Товар: ' + o.stars + ' STARS · TELEGRAM',
+    'Сумма: ' + o.amount + ' USDT, комментарий ' + o.no,
+    'Получатель: @' + o.username,
+    (receipt ? 'Чек прикреплён. ' : 'Чека нет. ') + 'Проверьте поступление в кошельке перед выдачей: скрин можно подделать.'
+  ].join('\n');
+  var payload = { chat_id: String(ADMIN_ID), reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'Открыть заявки', web_app: { url: SITE + '#operator' } }]] }) };
+  if (receipt) { payload.caption = text; payload.photo = Utilities.newBlob(Utilities.base64Decode(receipt), 'image/jpeg', 'check.jpg'); } else payload.text = text;
+  try {
+    var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + (receipt ? 'sendPhoto' : 'sendMessage'), { method: 'post', payload: payload, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) console.error('Telegram: ' + res.getResponseCode() + ' ' + res.getContentText());
+  } catch (e) { console.error('Telegram не ответил'); } // текст ошибки содержит адрес с токеном, в журнал его не пишем
+}
+
+/** Запустите один раз из редактора: даёт разрешение на отправку и проверяет токен. */
+function testBot() {
+  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+  if (!token) throw new Error('Добавьте BOT_TOKEN в свойства скрипта.');
+  var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'post', payload: { chat_id: String(ADMIN_ID), text: 'Меняла: уведомления о заявках подключены.' }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Telegram ответил: ' + res.getContentText());
+}
+
 /** Адрес TON: 48 символов и контрольная сумма CRC16. */
 function tonAddress(s) {
   if (!/^(UQ|EQ)[A-Za-z0-9_+\/-]{46}$/.test(s)) return false;
@@ -133,9 +173,13 @@ function route(path, body, key) {
     if (p.length === 2) return view(o);
     if (p[2] === 'cancel' && o.status === 'wait') return move(o, 'closed', 'client');
     if (p[2] === 'paid') {
-      if (o.status === 'wait') return move(o, 'check', 'client');
-      if (o.status === 'closed') return move(o, 'dispute', 'client');
-      return view(o);
+      if (o.status !== 'wait' && o.status !== 'closed') return view(o); // повторное нажатие не шлёт второе сообщение
+      var receipt = String(body.receipt || '');
+      // Только JPEG и не больше ~1 МБ: приложение само сжимает скрин до такого.
+      if (receipt && !(receipt.indexOf('/9j/') === 0 && receipt.length < 1500000 && /^[A-Za-z0-9+\/=]+$/.test(receipt))) refuse('Не получилось прочитать скрин, прикрепите другой.');
+      var moved = move(o, o.status === 'wait' ? 'check' : 'dispute', 'client');
+      note = { order: moved, receipt: receipt, from: body.from || {} };
+      return moved;
     }
     refuse('С этой заявкой так уже нельзя.');
   }

@@ -369,7 +369,9 @@ function Root() {
   }, []);
   // Админка открывается хозяину в Telegram или тому, чей ключ принял сервер; остальным показываем вход.
   const [, seen] = useState(0);
-  if (hash === '#admin') return isOwner() || hasKey() ? <Admin /> : <Operator entered={() => seen((n) => n + 1)} />;
-  return hash === '#operator' ? <Operator /> : <App />;
+  // Из кнопки бота Telegram дописывает к адресу свои данные: «#operator&tgWebAppData=…».
+  const page = hash.split(/[&?]/)[0];
+  if (page === '#admin') return isOwner() || hasKey() ? <Admin /> : <Operator entered={() => seen((n) => n + 1)} />;
+  return page === '#operator' ? <Operator /> : <App />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
