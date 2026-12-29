@@ -96,6 +96,7 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
   const [o, setO] = useState(start);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<string[]>([]);
   const live = o.status !== 'done' && o.status !== 'refund';
   useEffect(() => {
     if (!live) return;
@@ -107,8 +108,9 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
     try { setO(await f(o.id)); } catch (e) { setNote(text(e)); }
     setBusy(false);
   };
-  const copy = (v: string) => void navigator.clipboard?.writeText(v).then(() => setNote('Скопировано.'), () => setNote('Не получилось, выделите вручную.'));
-  const line = (label: string, value: string, cls = '') => <div className="pl field"><small>{label}</small><span className="row"><span className={cls}>{value || '[КОШЕЛЁК]'}</span>{value && <button className="ic" aria-label={`Копировать: ${label}`} onClick={() => copy(value)}>⧉</button>}</span></div>;
+  // Скопированная плашка плавно зеленеет и остаётся зелёной: видно, что уже перенесли в кошелёк.
+  const copy = (label: string, v: string) => void navigator.clipboard?.writeText(v).then(() => { setNote(''); setCopied((c) => [...c, label]); }, () => setNote('Не получилось, выделите вручную.'));
+  const line = (label: string, value: string, cls = '') => <div className={`pl field ${copied.includes(label) ? 'copied' : ''}`}><small>{label}</small><span className="row"><span className={cls}>{value || '[КОШЕЛЁК]'}</span>{value && <button className="ic" aria-label={`Копировать: ${label}`} onClick={() => copy(label, value)}>⧉</button>}</span></div>;
   const late = o.status === 'closed' || (o.status === 'wait' && o.deadline <= now);
 
   if (late) return (<><Top title="Оплата" back={home} /><div className="bd">

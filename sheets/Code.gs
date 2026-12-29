@@ -44,29 +44,35 @@ function sheet(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
 
 function settings() {
   var map = {};
-  sheet('Настройки').getDataRange().getValues().slice(1).forEach(function (r) { map[r[0]] = String(r[1]).trim(); });
+  sheet('Настройки').getDataRange().getDisplayValues().slice(1).forEach(function (r) { map[r[0]] = String(r[1]).trim(); });
   return { starUsd: Number(map.starUsd.replace(',', '.')), wallet: map.wallet, minutes: Number(map.minutes), operator: map.operator === 'да' };
 }
 function saveSettings(s) {
-  sheet('Настройки').getRange(2, 1, 4, 2).setValues([['starUsd', String(s.starUsd)], ['wallet', s.wallet], ['minutes', String(s.minutes)], ['operator', s.operator ? 'да' : 'нет']]);
+  sheet('Настройки').getRange(2, 1, 4, 2).setNumberFormat('@').setValues([['starUsd', String(s.starUsd)], ['wallet', s.wallet], ['minutes', String(s.minutes)], ['operator', s.operator ? 'да' : 'нет']]);
 }
 
 function orders() {
-  return sheet('Заявки').getDataRange().getValues().slice(1).map(function (r, i) {
+  // Берём то, что видно в ячейке: число, принятое таблицей за дату, читается как было.
+  return sheet('Заявки').getDataRange().getDisplayValues().slice(1).map(function (r, i) {
     var o = { row: i + 2 };
     COLS.forEach(function (c, k) { o[c] = String(r[k]); });
     return o;
   });
 }
+/** Не appendRow: он сам угадывает тип и делает из суммы 1.8067 дату. Сначала «простой текст», потом значения. */
+function addRow(name, values) {
+  var s = sheet(name);
+  s.getRange(s.getLastRow() + 1, 1, 1, values.length).setNumberFormat('@').setValues([values.map(String)]);
+}
 function view(o) {
-  return { id: o.id, no: Number(o.no), username: o.username, stars: Number(o.stars), amount: o.amount, wallet: o.wallet, status: o.status, created: Number(o.created), deadline: Number(o.deadline) };
+  return { id: o.id, no: Number(o.no), username: o.username, stars: Number(o.stars), amount: String(o.amount).replace(',', '.'), wallet: o.wallet, status: o.status, created: Number(o.created), deadline: Number(o.deadline) };
 }
 function move(o, to, who) {
   var was = o.status;
   o.status = to;
   sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1).setValue(to);
-  sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setValue(String(Date.now()));
-  sheet('Журнал').appendRow([new Date().toISOString(), o.no, who, was, to]);
+  sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(String(Date.now()));
+  addRow('Журнал', [new Date().toISOString(), o.no, who, was, to]);
   return view(o);
 }
 /** Просроченные неоплаченные заявки закрываются при любом обращении к списку. */
@@ -113,7 +119,7 @@ function create(body) {
     stars: String(stars), amount: free[Math.floor(Math.random() * free.length)], wallet: s.wallet, status: 'wait',
     ref: /^[a-z0-9]{8}$/.test(body.ref) ? body.ref : '', updated: String(now),
   };
-  sheet('Заявки').appendRow(COLS.map(function (c) { return o[c]; }));
+  addRow('Заявки', COLS.map(function (c) { return o[c]; }));
   return view(o);
 }
 
