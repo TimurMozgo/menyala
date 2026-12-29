@@ -6,7 +6,7 @@ import { username } from './check';
 import { ALFA_PER_BOUGHT_STAR } from './config';
 import { num } from './data';
 import { feel, playWin } from './fx';
-import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
+import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS, TONE } from './server';
 import { Sheet, Top } from './ui';
 import { UserPic } from './userpic';
 import { shrinkReceipt } from './receipt';
@@ -91,7 +91,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
 }
 
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const SAY: Partial<Record<StarOrder['status'], string>> = { check: 'Секунду, смотрю перевод', payout: 'Деньги вижу, покупаю звёзды', dispute: 'Перевод не сходится, разбираюсь', refund: 'Деньги отправили обратно' };
+const SAY: Partial<Record<StarOrder['status'], string>> = { check: 'Секунду, смотрю перевод', payout: 'Деньги вижу, покупаю звёзды', dispute: 'Перевод не сходится, разбираюсь', refund: 'Деньги отправили обратно', rejected: 'Заявку отклонили' };
 
 export function StarOrderScreen({ start, now, home, again }: { start: StarOrder; now: number; home(): void; again(): void }) {
   const [o, setO] = useState(start);
@@ -146,12 +146,14 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
   </div></>);
   const done = o.status === 'done', mid = o.status === 'payout';
   return (<><Top title={STATUS[o.status]} back={home} /><div className="bd">
-    <div className="steps"><span className="d">✓<small>Заявка</small></span><em /><span className={done || mid ? 'd' : 'c'}>{done || mid ? '✓' : '2'}<small>Проверка</small></span><em /><span className={done ? 'd' : mid ? 'c' : ''}>{done ? '✓' : '3'}<small>Звёзды</small></span></div>
+    <div className="steps"><span className="d">✓<small>Заявка</small></span><em /><span className={done || mid ? 'd' : 'c'}>{done || mid ? '✓' : o.status === 'rejected' ? '✕' : '2'}<small>Проверка</small></span><em /><span className={done ? 'd' : mid ? 'c' : ''}>{done ? '✓' : '3'}<small>Звёзды</small></span></div>
     <div className="oper">{!done && <p className="say">{SAY[o.status]}</p>}<img src={operator} alt="Оператор на телефоне" />{done && <img className="stamp" src={stamp} alt="Всё ровно!" />}</div>
+    <div className={`pl center ${TONE[o.status]}`}><b>{STATUS[o.status]}</b>{o.reason && <span>Причина: {o.reason}</span>}</div>
     <div className="pl"><div className="row"><span className="dim">Заявка</span><b>№{o.no}</b></div><div className="row"><span className="dim">Кому</span><b>@{o.username}</b></div><div className="row"><span className="dim">{done ? 'Выдано' : 'Звёзд'}</span><b>{num(o.stars)} ★</b></div><div className="row"><span className="dim">Сумма</span><b>{o.amount} USDT</b></div></div>
     {note && <p className="note" role="status">{note}</p>}
     <div className="sp" />
     <p className="dim sm center">{live ? 'Страницу можно закрыть: заявка останется в кабинете этого браузера.' : ''}</p>
+    {o.status === 'rejected' && <button className="ghost" onClick={again}>Создать новую заявку</button>}
     <button className="gold" onClick={home}>На главную</button>
   </div></>);
 }

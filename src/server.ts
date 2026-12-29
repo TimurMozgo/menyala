@@ -3,16 +3,18 @@ import { invitedBy } from './ref';
 /** Адрес сервера заявок: функция Supabase или веб-приложение Google Таблицы. */
 const API: string = 'https://script.google.com/macros/s/AKfycbx9H0ttSFzj64wC-KBSfdSPMTSfLa1Ex_1qheL_nB1WzbGvHcolbs1fUSLQu_8UJCQb-Q/exec';
 
-export type Status = 'wait' | 'check' | 'payout' | 'done' | 'closed' | 'dispute' | 'refund';
-export interface StarOrder { id: string; no: number; username: string; stars: number; amount: string; wallet: string; status: Status; created: number; deadline: number }
+export type Status = 'wait' | 'check' | 'payout' | 'done' | 'closed' | 'dispute' | 'refund' | 'rejected';
+export interface StarOrder { id: string; no: number; username: string; stars: number; amount: string; wallet: string; status: Status; created: number; deadline: number; reason?: string }
 export interface Shop { starUsd: number; minutes: number; operator: boolean }
 export interface OperSettings extends Shop { wallet: string }
-export const STATUS: Record<Status, string> = { wait: 'Ждёт оплату', check: 'Проверка', payout: 'Выдаём звёзды', done: 'Готово', closed: 'Закрыта', dispute: 'Разбираемся', refund: 'Возврат' };
+export const STATUS: Record<Status, string> = { wait: 'Ждёт оплату', check: 'На рассмотрении', payout: 'Одобрено', done: 'Готово', closed: 'Закрыта', dispute: 'Разбираемся', refund: 'Возврат', rejected: 'Отклонено' };
+/** Цвет плашки заявки в кабинете. */
+export const TONE: Record<Status, string> = { wait: '', check: 'st-orange', payout: 'st-green', done: 'st-green', closed: '', dispute: 'st-orange', refund: 'st-red', rejected: 'st-red' };
 /** Куда оператор может перевести заявку. На сервере стоит то же правило, здесь только кнопки. */
 export const MOVES: Record<Status, [Status, string][]> = {
   wait: [['check', 'Деньги вижу']], check: [['payout', 'USDT пришли, покупаю звёзды'], ['dispute', 'Не сходится']],
   payout: [['done', 'Звёзды выданы'], ['dispute', 'Не получилось выдать']],
-  dispute: [['payout', 'Решено, покупаю звёзды'], ['refund', 'Вернул деньги']], closed: [['dispute', 'Клиент всё-таки перевёл']], done: [], refund: [],
+  dispute: [['payout', 'Решено, покупаю звёзды'], ['refund', 'Вернул деньги']], closed: [['dispute', 'Клиент всё-таки перевёл']], done: [], refund: [], rejected: [['dispute', 'Пересмотреть']],
 };
 
 async function call<T>(path: string, body?: unknown, key?: string): Promise<T> {
@@ -54,3 +56,6 @@ export const cancelOrder = (id: string): Promise<StarOrder> => call(`/orders/${i
 export const operList = (key: string): Promise<{ settings: OperSettings; orders: StarOrder[] }> => call('/operator', undefined, key);
 export const operMove = (key: string, o: StarOrder, status: Status): Promise<StarOrder> => call(`/operator/orders/${o.id}`, { was: o.status, status }, key);
 export const operSave = (key: string, s: OperSettings): Promise<OperSettings> => call('/operator/settings', s, key);
+/** Решение админа из кнопки бота: сервер проверяет подпись Telegram, ключ не нужен. */
+export const decideOrder = (id: string, decision?: 'approve' | 'reject' | 'done', reason?: string): Promise<StarOrder> =>
+  call(`/admin/orders/${id}`, { initData: webApp()?.initData, decision, reason });

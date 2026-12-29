@@ -13,7 +13,8 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { getOrder, StarOrder, STATUS } from './server';
+import { getOrder, StarOrder, STATUS, TONE } from './server';
+import { Decide } from './decide';
 import { BuyStars, openOrders, pastOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
@@ -58,7 +59,7 @@ function Start({ go }: { go(): void }) {
 
 function Home({ go, wait, bonus, star }: { go(s: Screen, coin?: Coin): void; wait: string; bonus: number; star?: StarOrder }) {
   const { shop, fail } = useShop();
-  const live = star && !['done', 'closed', 'refund'].includes(star.status);
+  const live = star && !['done', 'closed', 'refund', 'rejected'].includes(star.status);
   // Вход в админку для хозяина: пять быстрых нажатий на название.
   const taps = useRef({ n: 0, at: 0 });
   const secret = () => {
@@ -192,6 +193,12 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
     feel('tap'); setNote(''); setPart(p);
     if (p === 'orders') void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => setList(x.filter((o): o is StarOrder => !!o)));
   };
+  // Пока список открыт, статусы обновляются сами: плашка меняет цвет без перезахода.
+  useEffect(() => {
+    if (part !== 'orders') return;
+    const t = setInterval(() => { void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => { const got = x.filter((o): o is StarOrder => !!o); if (got.length) setList(got); }); }, 8000);
+    return () => clearInterval(t);
+  }, [part]);
   const item = (p: Part, title: string, sub: string) => (
     <button type="button" className="pl menu" onClick={() => open(p)}><span><b>{title}</b><small>{sub}</small></span><i aria-hidden="true">›</i></button>);
   const TITLES: Record<Part, string> = { orders: 'Мои заявки', prizes: 'Мои призы', friend: 'Приведи кента', more: 'Настройки' };
@@ -210,7 +217,7 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
     {part && <Sheet title={TITLES[part]} onClose={() => setPart(undefined)}>
       {part === 'orders' && <>
         {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
-        {!list ? <p className="dim">Загружаю…</p> : list.map((o) => <button key={o.id} className="pl row" onClick={() => openStar(o)}><span>№{o.no}, {num(o.stars)} ★</span><span className={o.status === 'done' ? 'ok' : o.status === 'closed' ? 'warn' : 'money'}>{STATUS[o.status]}</span></button>)}
+        {!list ? <p className="dim">Загружаю…</p> : list.map((o) => <button key={o.id} className={`pl row order ${TONE[o.status]}`} onClick={() => openStar(o)}><span>№{o.no}, {num(o.stars)} ★</span><b>{STATUS[o.status]}</b></button>)}
         {list && !list.length && !order && <p className="dim">{pastOrders().length ? 'Не получилось загрузить, попробуйте позже.' : 'Заявок ещё не было.'}</p>}
       </>}
       {part === 'prizes' && <>
@@ -370,8 +377,10 @@ function Root() {
   // Админка открывается хозяину в Telegram или тому, чей ключ принял сервер; остальным показываем вход.
   const [, seen] = useState(0);
   // Из кнопки бота Telegram дописывает к адресу свои данные: «#operator&tgWebAppData=…».
-  const page = hash.split(/[&?]/)[0];
+  const page = hash.split(/[&?]/)[0]!;
   if (page === '#admin') return isOwner() || hasKey() ? <Admin /> : <Operator entered={() => seen((n) => n + 1)} />;
+  const act = /^#(ok|no)-([0-9a-f-]{36})$/.exec(page);
+  if (act) return <Decide id={act[2]!} reject={act[1] === 'no'} />;
   return page === '#operator' ? <Operator /> : <App />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
