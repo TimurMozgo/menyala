@@ -58,3 +58,5 @@ export function giftSet(stars: number): number[] {
 export const num = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString('ru-RU', { maximumFractionDigits: d }) : '—');
 /** Уровень в кабинете растёт с суммой обменов (пока только для вида). */
 export const LEVELS = [0, 5000, 20000, 100000, 500000];
+/** В магазине звёзд уровень растёт с числом купленных звёзд. */
+export const STAR_LEVELS = [0, 500, 2000, 10000, 50000];

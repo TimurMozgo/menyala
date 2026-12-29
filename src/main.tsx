@@ -14,14 +14,15 @@ import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
 import { getOrder, StarOrder, STATUS } from './server';
-import { BuyStars, openOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
+import { BuyStars, openOrders, pastOrders, savedOrder, settleOrder, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
 import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
-import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate } from './data';
+import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate, STAR_LEVELS } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Opening } from './opening';
 import { preload, Sheet, Top } from './ui';
+import { refLink } from './ref';
 import stamp from './art/stamp.webp';
 import { Ava, tgUser, Tutorial } from './tutorial';
 import './fonts.css';
@@ -175,28 +176,57 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   </div></>);
 }
 
-function Me({ wallet, star, openStar, order, expired, withdraw, exchange, openOrder, back }: { wallet: Wallet; star?: StarOrder; openStar(): void; order?: Order; expired: boolean; withdraw(): string; exchange(): string; openOrder(): void; back(): void }) {
+type Part = 'orders' | 'prizes' | 'friend' | 'more';
+function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): string; openOrder(): void; help(): void; back(): void }) {
   const [note, setNote] = useState('');
   const [mute, setMute] = useState(isMuted());
+  const [part, setPart] = useState<Part>();
+  const [list, setList] = useState<StarOrder[]>();
   const gifts = wallet.stars >= CFG.minWithdraw ? giftSet(wallet.stars) : [], total = gifts.reduce((a, b) => a + b, 0);
-  const level = LEVELS.filter((x) => wallet.turnover >= x).length;
-  const link = 't.me/menyala_bot?start=ref_7Q2K';
+  const levels = EXCHANGE ? LEVELS : STAR_LEVELS;
+  const level = levels.filter((x) => wallet.turnover >= x).length;
+  const link = refLink();
+  const count = pastOrders().length + (order ? 1 : 0);
+  const open = (p: Part) => {
+    feel('tap'); setNote(''); setPart(p);
+    if (p === 'orders') void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => setList(x.filter((o): o is StarOrder => !!o)));
+  };
+  const item = (p: Part, title: string, sub: string) => (
+    <button type="button" className="pl menu" onClick={() => open(p)}><span><b>{title}</b><small>{sub}</small></span><i aria-hidden="true">›</i></button>);
+  const TITLES: Record<Part, string> = { orders: 'Мои заявки', prizes: 'Мои призы', friend: 'Приведи кента', more: 'Настройки' };
   return (<><Top title="Мой кабинет" back={back} /><div className="bd">
     <div className="pl">
       <div className="row start-row"><Ava /><b>{tgUser()?.first_name ?? 'Гость'}</b></div>
       <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно{EXCHANGE && `, ${short(wallet.gram)} GRAM`}</div></div>
       <div className="chain" role="img" aria-label={`Уровень ${level} из 5`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 20}% 0 0)` }} /></div>
-      <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{EXCHANGE && level < 5 && `. До следующего обменяй ${num(LEVELS[level]! - wallet.turnover, 0)} ₴`}</div>
+      <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{level < 5 && `. До следующего ${EXCHANGE ? 'обменяй' : 'купи'} ${num(levels[level]! - wallet.turnover, 0)} ${EXCHANGE ? '₴' : '★'}`}</div>
     </div>
-    <div className="pl"><b>Приведи кента</b><div className="dim sm">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Скоро: бесплатный бокс за каждого друга'}</div>
-      {EXCHANGE && <button className="gold mini" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(`https://${link}`).then(() => setNote('Ссылка скопирована.'), () => setNote(link)); }}>Отправить ссылку</button>}</div>
-    {star && <button className="pl row" onClick={openStar}><span>Звёзды, заявка №{star.no}</span><span className={star.status === 'done' ? 'ok' : star.status === 'closed' ? 'warn' : 'money'}>{STATUS[star.status]}</span></button>}
-    {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
-    <div className="sp" />
-    {note && <p className="note" role="status">{note}</p>}
-    {wallet.stars >= 1 && <button className="ghost" onClick={() => setNote(exchange())}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
-    <button className="ghost" disabled={!EXCHANGE || !total} onClick={() => setNote(withdraw())}>{!EXCHANGE ? 'Вывод звёзд скоро откроем' : total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
-    <button className="link" onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'Звук выключен' : 'Звук включён'}</button>
+    {item('orders', TITLES.orders, count ? `Всего: ${count}` : 'Пока пусто')}
+    {item('prizes', TITLES.prizes, `${num(wallet.stars)} ★ из боксов`)}
+    {item('friend', TITLES.friend, 'Твоя ссылка для друзей')}
+    {item('more', TITLES.more, 'Звук и обучалка')}
+    {part && <Sheet title={TITLES[part]} onClose={() => setPart(undefined)}>
+      {part === 'orders' && <>
+        {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
+        {!list ? <p className="dim">Загружаю…</p> : list.map((o) => <button key={o.id} className="pl row" onClick={() => openStar(o)}><span>№{o.no}, {num(o.stars)} ★</span><span className={o.status === 'done' ? 'ok' : o.status === 'closed' ? 'warn' : 'money'}>{STATUS[o.status]}</span></button>)}
+        {list && !list.length && !order && <p className="dim">{pastOrders().length ? 'Не получилось загрузить, попробуйте позже.' : 'Заявок ещё не было.'}</p>}
+      </>}
+      {part === 'prizes' && <>
+        <div className="big center">{num(wallet.stars)} ★</div>
+        {wallet.stars >= 1 && <button className="ghost" onClick={() => setNote(exchange())}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
+        <button className="ghost" disabled={!EXCHANGE || !total} onClick={() => setNote(withdraw())}>{!EXCHANGE ? 'Вывод звёзд скоро откроем' : total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
+      </>}
+      {part === 'friend' && <>
+        <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'Отправь ссылку корешу. Бонусы за друзей откроем скоро.'}</p>
+        <p className="pl mono confirm">{link}</p>
+        <button className="gold" onClick={() => { feel('tap'); void navigator.clipboard?.writeText(link).then(() => setNote('Ссылка скопирована.'), () => setNote('Не получилось, выделите вручную.')); }}>Скопировать ссылку</button>
+      </>}
+      {part === 'more' && <>
+        <button className="ghost" onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'Звук выключен' : 'Звук включён'}</button>
+        <button className="ghost" onClick={() => { setPart(undefined); help(); }}>Показать обучалку</button>
+      </>}
+      {note && <p className="note" role="status">{note}</p>}
+    </Sheet>}
   </div></>);
 }
 
@@ -225,7 +255,7 @@ function App() {
   useEffect(() => {
     const fresh = () => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); };
     const check = () => openOrders().forEach((id) => void getOrder(id).then((o) => {
-      if (o.status === 'done') setWallet((w) => (w.paid?.includes(id) ? w : { ...w, alfa: w.alfa + o.stars * ALFA_PER_BOUGHT_STAR, paid: [...(w.paid ?? []), id].slice(-50) }));
+      if (o.status === 'done') setWallet((w) => (w.paid?.includes(id) ? w : { ...w, alfa: w.alfa + o.stars * ALFA_PER_BOUGHT_STAR, turnover: w.turnover + o.stars, paid: [...(w.paid ?? []), id].slice(-50) }));
       if (o.status === 'done' || o.status === 'refund') settleOrder(id);
     }, () => {}));
     check();
@@ -298,7 +328,7 @@ function App() {
           : screen === 'boxes' ? <Boxes wallet={wallet} wait={wait} pick={setPicked} back={home} />
           : screen === 'stars' ? <BuyStars start={prefill} back={home} made={(o) => { setStar(o); go('starpay'); }} />
           : screen === 'starpay' && star ? <StarOrderScreen key={star.id} start={star} now={now} home={home} again={() => go('stars')} />
-          : <Me wallet={wallet} star={star} openStar={() => go('starpay')} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
+          : <Me wallet={wallet} openStar={(o) => { setStar(o); go('starpay'); }} help={() => setHelp(true)} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
               withdraw={() => { const sum = giftSet(wallet.stars).reduce((a, b) => a + b, 0); setWallet((w) => ({ ...w, stars: w.stars - sum })); return `Макет: в настоящем боте придут подарки на ${sum} ★.`; }}
               exchange={() => { const got = Math.floor(wallet.stars * CFG.alfaPerStar); setWallet((w) => ({ ...w, stars: 0, alfa: w.alfa + got })); return `Зачислено ${num(got)} ALFA.`; }} />}
       </main>

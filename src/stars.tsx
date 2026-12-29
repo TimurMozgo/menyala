@@ -8,6 +8,7 @@ import { num } from './data';
 import { feel, playWin } from './fx';
 import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS } from './server';
 import { Sheet, Top } from './ui';
+import { invitedBy } from './ref';
 
 const tg = () => (window as any).Telegram?.WebApp;
 /** Внутри Telegram за USDT не продаём: по правилам Telegram оплата только на сайте. */
@@ -21,7 +22,12 @@ export const savedOrder = () => { try { return localStorage.getItem(ID) ?? ''; }
 const OPEN = 'menyala-star-open';
 export const openOrders = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN) ?? '[]'); } catch { return []; } };
 export const settleOrder = (id: string) => { try { localStorage.setItem(OPEN, JSON.stringify(openOrders().filter((x) => x !== id))); } catch { /* приватный режим */ } };
-const remember = (id: string) => { try { localStorage.setItem(ID, id); localStorage.setItem(OPEN, JSON.stringify([...openOrders(), id].slice(-20))); } catch { /* заявка видна, пока открыта страница */ } };
+/** Все заявки этого браузера, новые первыми: из них кабинет собирает «Мои заявки». */
+const PAST = 'menyala-star-history';
+export const pastOrders = (): string[] => {
+  try { const list: string[] = JSON.parse(localStorage.getItem(PAST) ?? '[]'); const last = savedOrder(); return last && !list.includes(last) ? [last, ...list] : list; } catch { return []; }
+};
+const remember = (id: string) => { try { localStorage.setItem(PAST, JSON.stringify([id, ...pastOrders().filter((x) => x !== id)].slice(0, 20))); localStorage.setItem(ID, id); localStorage.setItem(OPEN, JSON.stringify([...openOrders(), id].slice(-20))); } catch { /* заявка видна, пока открыта страница */ } };
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.');
 const USDT = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 
@@ -56,7 +62,7 @@ export function BuyStars({ start, back, made }: { start: string; back(): void; m
   const go = () => {
     feel('tap');
     if (!inTelegram()) return setAsk(true);
-    tg().openLink(`${location.origin}${location.pathname}?stars=${n}&to=${to.replace('@', '')}`);
+    tg().openLink(`${location.origin}${location.pathname}?stars=${n}&to=${to.replace('@', '')}${invitedBy() && `&ref=${invitedBy()}`}`);
   };
   return (<><Top title="Звёзды Telegram" back={back} /><div className="bd">
     <div className="starhead">

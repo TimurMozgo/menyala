@@ -11,3 +11,7 @@
 - Сервер: `supabase/migrations` и `supabase/functions/menyala` (публикуется с `verify_jwt = false`, ключ проверяет сама функция).
 - Секреты только в панели Supabase: `MENYALA_OPERATOR_KEY` (от 16 символов), по желанию `MENYALA_BOT_TOKEN` и `MENYALA_OPERATOR_CHAT`.
 - Проверка сервера на пустой базе: из `supabase/functions/menyala` запустить `TEST_DB=postgres://… deno test -A --no-lock`.
+
+## Заявки на Google Таблице
+
+`sheets/Code.gs` заменяет функцию Supabase: инструкция в начале файла. После развертывания впишите адрес веб-приложения в `API` в `src/server.ts` и соберите заново.

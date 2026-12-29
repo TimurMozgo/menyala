@@ -1,4 +1,6 @@
-/** Адрес сервера заявок. */
+import { invitedBy } from './ref';
+
+/** Адрес сервера заявок: функция Supabase или веб-приложение Google Таблицы. */
 const API: string = 'https://kvkjjokkpjbwsvttsapz.supabase.co/functions/v1/menyala';
 
 export type Status = 'wait' | 'check' | 'payout' | 'done' | 'closed' | 'dispute' | 'refund';
@@ -15,17 +17,20 @@ export const MOVES: Record<Status, [Status, string][]> = {
 
 async function call<T>(path: string, body?: unknown, key?: string): Promise<T> {
   let res: Response;
+  // Google Таблица принимает только POST с простым текстом: путь и ключ идут внутри него.
+  const table = API.includes('script.google.com');
   try {
-    res = await fetch(API + path, { method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    res = table ? await fetch(API, { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(30_000), headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ path, body, key }) })
+    : await fetch(API + path, { method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(15_000),
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   } catch { throw new Error('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? 'Сервер не ответил, попробуйте ещё раз.');
+  if (!res.ok || data.error) throw new Error(data.error ?? 'Сервер не ответил, попробуйте ещё раз.');
   return data as T;
 }
 
 export const getShop = (): Promise<Shop> => call('/config');
-export const createOrder = (username: string, stars: number): Promise<StarOrder> => call('/orders', { username, stars });
+export const createOrder = (username: string, stars: number): Promise<StarOrder> => call('/orders', { username, stars, ref: invitedBy() });
 export const getOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}`);
 export const paidOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}/paid`, {});
 export const cancelOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}/cancel`, {});
