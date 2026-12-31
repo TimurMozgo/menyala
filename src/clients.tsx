@@ -25,6 +25,8 @@ export function Clients() {
       {c.spent > 0 && row('Потратил на боксы', `${num(c.spent)} ALFA`)}
       {(c.alfa > 0 || c.spent > 0) && row('Остаток', `${num(c.alfa)} ALFA`)}
       {c.wonStars > 0 && row('Выиграл из боксов', `${num(c.wonStars)} ★`)}
+      {c.swapped > 0 && row('Обменял на ALFA', `−${num(c.swapped)} ★`)}
+      {(c.wonStars > 0 || c.stars > 0) && row('Осталось выдать', `${num(c.stars)} ★`)}
     </section>)}
     {!list.length && <p className="dim">Пока пусто.</p>}
   </>);

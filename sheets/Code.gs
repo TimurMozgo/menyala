@@ -258,11 +258,11 @@ function reward(o) {
  * Одна строка на человека: когда зашёл, кто пригласил, что купил, сколько получил кэшбэка и выиграл звёзд.
  * Покупки берём из «Заявок» (только выданные), ALFA и боксы из «Журнала».
  */
-var CLIENT_COLS = ['Кто', 'Первый раз зашёл', 'Кто пригласил', 'Купил ★', 'Потратил USDT', 'Кэшбэк за свои покупки ALFA', 'Кэшбэк за друзей ALFA', 'Потратил на боксы ALFA', 'Остаток ALFA', 'Выиграл из боксов ★', 'ID'];
+var CLIENT_COLS = ['Кто', 'Первый раз зашёл', 'Кто пригласил', 'Купил ★', 'Потратил USDT', 'Кэшбэк за свои покупки ALFA', 'Кэшбэк за друзей ALFA', 'Потратил на боксы ALFA', 'Остаток ALFA', 'Выиграл из боксов ★', 'Обменял на ALFA ★', 'Осталось выдать ★', 'ID'];
 function clients() {
   var all = {};
   var of = function (id) {
-    return all[id] || (all[id] = { id: id, who: '', first: 0, ref: '', invitedBy: '', bought: 0, paid: 0, cashback: 0, bonus: 0, spent: 0, alfa: 0, wonStars: 0 });
+    return all[id] || (all[id] = { id: id, who: '', first: 0, ref: '', invitedBy: '', bought: 0, paid: 0, cashback: 0, bonus: 0, spent: 0, alfa: 0, wonStars: 0, swapped: 0, stars: 0 });
   };
   visits().forEach(function (v) { var c = of(v.id); c.who = v.who; c.first = v.first; });
   friends().forEach(function (f) {
@@ -285,10 +285,10 @@ function clients() {
       var c = of(id), price = /за ([\d.]+) ALFA/.exec(what);
       c.spent += price ? Number(price[1]) : 0;
       if (m[2] === '★') c.wonStars += Number(m[1]);
-    }
+    } else if (/^Обменял/.test(what) && (m = /^([\d.]+) ★/.exec(text))) of(id).swapped += Number(m[1]);
   });
   var w = sheet('Кошельки');
-  (w ? w.getDataRange().getDisplayValues().slice(1) : []).forEach(function (r) { var c = all[String(r[0])]; if (c) c.alfa = Number(String(r[1]).replace(',', '.')) || 0; });
+  (w ? w.getDataRange().getDisplayValues().slice(1) : []).forEach(function (r) { var c = all[String(r[0])]; if (c) { c.alfa = Number(String(r[1]).replace(',', '.')) || 0; c.stars = Number(String(r[2]).replace(',', '.')) || 0; } });
   var list = Object.keys(all).map(function (id) {
     var c = all[id];
     c.who = id === String(ADMIN_ID) ? 'Админ' : c.who || nameOf(id);
@@ -302,7 +302,7 @@ function clients() {
 function writeClients(list) {
   if (!sheet('Клиенты')) SpreadsheetApp.getActive().insertSheet('Клиенты');
   var table = [CLIENT_COLS].concat(list.map(function (c) {
-    return ["'" + c.who, "'" + (c.first ? stamp(c.first).slice(0, 16) : ''), "'" + c.invitedBy, c.bought, c.paid, c.cashback, c.bonus, c.spent, c.alfa, c.wonStars, "'" + c.id];
+    return ["'" + c.who, "'" + (c.first ? stamp(c.first).slice(0, 16) : ''), "'" + c.invitedBy, c.bought, c.paid, c.cashback, c.bonus, c.spent, c.alfa, c.wonStars, -c.swapped, c.stars, "'" + c.id];
   }));
   sheet('Клиенты').clearContents(); // чтобы не оставались старые столбцы
   sheet('Клиенты').getRange(1, 1, table.length, CLIENT_COLS.length).setValues(table);
