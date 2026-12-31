@@ -22,6 +22,8 @@ export function Clients() {
       </> : row('Покупки', 'не покупал')}
       {c.cashback > 0 && row('Кэшбэк за свои покупки', `${num(c.cashback)} ALFA`)}
       {c.bonus > 0 && row('Кэшбэк за друзей', `${num(c.bonus)} ALFA`)}
+      {c.spent > 0 && row('Потратил на боксы', `${num(c.spent)} ALFA`)}
+      {(c.alfa > 0 || c.spent > 0) && row('Остаток', `${num(c.alfa)} ALFA`)}
       {c.wonStars > 0 && row('Выиграл из боксов', `${num(c.wonStars)} ★`)}
     </section>)}
     {!list.length && <p className="dim">Пока пусто.</p>}
