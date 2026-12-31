@@ -219,7 +219,7 @@ function give(tg, alfa, stars, why) {
   var w = purse(tg);
   w.alfa += alfa; w.turnover += stars; w.who = w.who || nameOf(tg);
   keep(w);
-  log(why, w.who, '+' + alfa + ' ALFA', tg);
+  log(why, w.who, 'начислено ' + alfa + ' ALFA', tg);
 }
 /** Кэшбэк и бонус за друга: только после выдачи звёзд, чтобы отклонённая заявка ничего не принесла. */
 function reward(o) {
@@ -327,7 +327,7 @@ function wallet(p, body) {
     for (var i = 0; i < box.prizes.length; i++) { roll -= box.prizes[i].chance; if (roll < 0) { won = box.prizes[i]; break; } }
     if (won.kind === 'STAR') w.stars += won.amount; else w.alfa += won.amount;
     keep(w);
-    log(box.price ? 'Открыл бокс за ' + box.price + ' ALFA' : 'Открыл бесплатный бокс', w.who, '+' + won.amount + (won.kind === 'STAR' ? ' ★' : ' ALFA'), me);
+    log(box.price ? 'Открыл бокс за ' + box.price + ' ALFA' : 'Открыл бесплатный бокс', w.who, 'выпало ' + won.amount + (won.kind === 'STAR' ? ' ★' : ' ALFA'), me);
     return { prize: won, wallet: show() };
   }
   if (p[1] === 'exchange') {
@@ -336,7 +336,7 @@ function wallet(p, body) {
     var spent = w.stars;
     w.alfa += got; w.stars = 0;
     keep(w);
-    log('Обменял звёзды на ALFA', w.who, '-' + spent + ' ★, +' + got + ' ALFA', me);
+    log('Обменял звёзды на ALFA', w.who, spent + ' ★ обменяны на ' + got + ' ALFA', me);
     return show();
   }
   refuse('Нет такого адреса.');
