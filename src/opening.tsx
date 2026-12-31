@@ -3,21 +3,34 @@ import { Prize } from './config';
 import { BOXES, KIND, num } from './data';
 import { feel, isMuted, playWin } from './fx';
 
+/** Автооткрытие: боксы идут один за другим, пока хватает ALFA или не нажали «Стоп». */
+export interface Auto { stop: boolean; over: boolean }
+
 /** Ролик братка, затем приз поверх последнего кадра. Приз выбирает и зачисляет сервер, пока идёт ролик. */
-export function Opening({ index, prize, again, onAgain, onClose }: { index: number; prize?: Prize; again: string; onAgain(): void; onClose(): void }) {
+export function Opening({ index, round, prize, auto, again, onAgain, onNext, onStop, onClose }: { index: number; round: number; prize?: Prize; auto?: Auto; again: string; onAgain(): void; onNext(): void; onStop(): void; onClose(): void }) {
   const box = BOXES[index]!;
   const video = useRef<HTMLVideoElement>(null);
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const finish = () => setDone((was) => { if (!was) { playWin(); feel('win'); } return true; });
+  // Один и тот же проигрыватель на всю серию: тогда телефон не выключает звук на следующих роликах.
   useEffect(() => {
     const v = video.current!;
+    setDone(false); setLoading(true);
+    v.currentTime = 0;
     v.muted = isMuted();
     // Без звука, если телефон не разрешил; если не играет совсем — сразу приз.
     v.play().catch(() => { v.muted = true; v.play().catch(finish); });
     const stuck = setTimeout(() => { if (v.currentTime === 0) finish(); }, 7000);
     return () => clearTimeout(stuck);
-  }, []);
+  }, [round]);
+  // Приз показали: через полторы секунды следующий бокс. «Стоп» заканчивает серию сразу.
+  const shown = !!auto && !auto.over && done && !!prize;
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(onNext, auto!.stop ? 0 : 1500);
+    return () => clearTimeout(t);
+  }, [shown, auto?.stop]);
   const skip = () => { const v = video.current!; if (done) return; if (Number.isFinite(v.duration)) v.currentTime = v.duration - 0.05; v.pause(); finish(); };
   return (
     <div className="stage" role="dialog" aria-modal="true" aria-label={box.name}>
@@ -29,9 +42,10 @@ export function Opening({ index, prize, again, onAgain, onClose }: { index: numb
         <div className="sp" />
         <div className="numb">+{num(prize.amount, 4)}</div>
         <b>{prize.kind === 'STAR' ? 'звёзд ★' : KIND[prize.kind]}</b>
-        <button className="gold" onClick={onClose}>Забрать</button>
-        {again && <button className="ghost" onClick={onAgain}>{again}</button>}
+        {(!auto || auto.over) && <button className="gold" onClick={onClose}>Забрать</button>}
+        {!auto && again && <button className="ghost" onClick={onAgain}>{again}</button>}
       </div>}
+      {auto && !auto.over && <button className="autostop" disabled={auto.stop} onClick={onStop}>{auto.stop ? 'Останавливаю…' : 'Стоп'}</button>}
     </div>
   );
 }

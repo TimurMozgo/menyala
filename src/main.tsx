@@ -24,7 +24,7 @@ import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check'
 import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate, STAR_LEVELS } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
-import { Opening } from './opening';
+import { Auto, Opening } from './opening';
 import { preload, Sheet, Top } from './ui';
 import { hasKey, isOwner } from './owner';
 import stamp from './art/stamp.webp';
@@ -271,7 +271,7 @@ function App() {
   const opened = useRef(false);
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
-  const [opening, setOpening] = useState<{ box: number; prize?: Prize; n: number }>();
+  const [opening, setOpening] = useState<{ box: number; prize?: Prize; n: number; run: number; auto?: Auto; top: number }>();
   const [star, setStar] = useState<StarOrder>();
   useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
   // Кэшбэк и бонус за друзей сервер начисляет сам: здесь только обновляем цифры.
@@ -307,13 +307,14 @@ function App() {
   const canFree = !wait || wallet.bonus > 0;
   const affordable = (i: number) => (CFG.boxes[i]!.price ? wallet.alfa >= CFG.boxes[i]!.price : canFree);
 
-  const open = (i: number) => {
+  /** auto: серия открытий. top: самый дорогой бокс серии, дальше берём тот, на что хватает ALFA. */
+  const open = (i: number, series?: { run: number; top: number; auto: Auto }) => {
     if (opened.current || (!CFG.boxes[i]!.price && !canFree)) return;
     if (wallet.alfa < CFG.boxes[i]!.price) { setPicked(undefined); setOpening(undefined); return setLack(i); }
     opened.current = true;
     const n = Date.now();
     // Ролик запускаем сразу по нажатию (иначе телефон включит его без звука), приз подставим, когда ответит сервер.
-    setBoxNote(''); setPicked(undefined); setOpening({ box: i, n });
+    setBoxNote(''); setPicked(undefined); setOpening({ box: i, n, run: series?.run ?? n, top: series?.top ?? i, auto: series?.auto });
     void openBox(i).then((r) => { apply(r.wallet); setOpening((o) => (o?.n === n ? { ...o, prize: r.prize } : o)); },
       (e) => { setOpening(undefined); setPicked(i); setBoxNote(e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.'); void getWallet().then(apply, () => {}); })
       .finally(() => { opened.current = false; });
@@ -322,6 +323,14 @@ function App() {
     if (!order || order.done) return;
     setOrder({ ...order, done: true });
     setWallet((w) => ({ ...w, turnover: w.turnover + order.uah, alfa: w.alfa + (order.sell ? 0 : Math.floor(order.uah * alfaPerUah())) }));
+  };
+  const startAuto = (i: number) => open(i, { run: Date.now(), top: i, auto: { stop: false, over: false } });
+  const nextAuto = () => {
+    const o = opening;
+    if (!o?.auto) return;
+    const next = [...BOXES.keys()].reverse().find((i) => i <= o.top && CFG.boxes[i]!.on && CFG.boxes[i]!.price > 0 && CFG.boxes[i]!.price <= wallet.alfa);
+    if (o.auto.stop || next === undefined) return setOpening({ ...o, auto: { ...o.auto, over: true } });
+    open(next, { run: o.run, top: o.top, auto: o.auto });
   };
   const again = () => {
     if (!opening) return '';
@@ -362,6 +371,10 @@ function App() {
         {boxNote && <p className="note" role="status">{boxNote}</p>}
         {!tg()?.initData ? <a className="gold" href="https://t.me/MenyalaStarsBot?start=barsetka">Открыть в Telegram</a>
           : <button className="gold" disabled={!CFG.boxes[picked!]!.price && !canFree} onClick={() => open(picked!)}>{CFG.boxes[picked!]!.price ? `Открыть за ${num(CFG.boxes[picked!]!.price)} ALFA` : !canFree ? `Доступно через ${wait}` : 'Открыть бесплатно'}</button>}
+        {!!tg()?.initData && CFG.boxes[picked!]!.price > 0 && wallet.alfa >= CFG.boxes[picked!]!.price && <>
+          <button className="ghost" onClick={() => startAuto(picked!)}>Авто: открыть на все ALFA</button>
+          <p className="dim sm">Боксы откроются сами, один за другим. Когда на этот не хватит, пойдут боксы дешевле.</p>
+        </>}
       </Sheet>}
       {lack !== undefined && lackNeed > 0 && <Sheet title={`Не хватает ${num(lackNeed)} ALFA`} onClose={() => setLack(undefined)}>
         {EXCHANGE && alfaPerUah() > 0 && <><p>Обменяйте ещё на {num(Math.ceil(lackNeed / alfaPerUah()))} ₴, и они ваши.</p>
@@ -373,7 +386,7 @@ function App() {
           : <p className="dim sm">Доплата звёздами: сегодня не больше {num(leftToday)} ★, а нужно {num(lackStars)} ★.</p>}
         {cheaper !== undefined && <button className="ghost" onClick={() => { setLack(undefined); setPicked(cheaper); }}>Открыть бокс подешевле</button>}
       </Sheet>}
-      {opening && <Opening key={opening.n} index={opening.box} prize={opening.prize} again={again()} onAgain={() => open(opening.box)} onClose={() => setOpening(undefined)} />}
+      {opening && <Opening key={opening.run} index={opening.box} round={opening.n} prize={opening.prize} auto={opening.auto} again={again()} onAgain={() => open(opening.box)} onNext={nextAuto} onStop={() => setOpening((o) => o?.auto && { ...o, auto: { ...o.auto, stop: true } })} onClose={() => setOpening(undefined)} />}
     </div>
   );
 }
