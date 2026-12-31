@@ -255,20 +255,25 @@ function reward(o) {
 }
 
 /**
- * Итоги по каждому клиенту: покупки берём из «Заявок», ALFA и боксы из «Журнала».
- * Считаем только выданные заявки. Себестоимость звезды на Fragment: 0.015 USDT.
+ * Одна строка на человека: когда зашёл, кто пригласил, что купил, сколько получил кэшбэка и выиграл звёзд.
+ * Покупки берём из «Заявок» (только выданные), ALFA и боксы из «Журнала».
  */
-var STAR_COST = 0.015;
-var CLIENT_COLS = ['ID', 'Клиент', 'Покупок', 'Купил ★', 'Выиграл в боксах ★', 'Заплатил USDT', 'Открыл боксов', 'Остаток ★', 'Наш заработок USDT'];
+var CLIENT_COLS = ['Кто', 'Первый раз зашёл', 'Кто пригласил', 'Купил ★', 'Потратил USDT', 'Кэшбэк за свои покупки ALFA', 'Кэшбэк за друзей ALFA', 'Выиграл из боксов ★', 'ID'];
 function clients() {
   var all = {};
   var of = function (id) {
-    return all[id] || (all[id] = { id: id, who: '', orders: 0, bought: 0, paid: 0, cashback: 0, bonus: 0, opened: 0, spent: 0, wonAlfa: 0, wonStars: 0, swapped: 0, alfa: 0, stars: 0 });
+    return all[id] || (all[id] = { id: id, who: '', first: 0, ref: '', invitedBy: '', bought: 0, paid: 0, cashback: 0, bonus: 0, wonStars: 0 });
   };
+  visits().forEach(function (v) { var c = of(v.id); c.who = v.who; c.first = v.first; });
+  friends().forEach(function (f) {
+    var c = of(f.id);
+    c.ref = f.ref; c.who = c.who || label(f.username, f.name, f.id); c.first = c.first || f.when;
+    of(f.ref);
+  });
   orders().forEach(function (o) {
     if (o.status !== 'done' || !o.tg) return;
     var c = of(o.tg);
-    c.orders++; c.bought += Number(o.stars); c.paid += Number(String(o.amount).replace(',', '.')); c.who = c.who || o.client;
+    c.bought += Number(o.stars); c.paid += Number(String(o.amount).replace(',', '.')); c.who = c.who || o.client;
   });
   var s = sheet('Журнал'), rows = s ? s.getDataRange().getDisplayValues().slice(1) : [];
   rows.forEach(function (r) {
@@ -276,27 +281,22 @@ function clients() {
     if (!id) return;
     if (/^Кэшбэк/.test(what) && (m = /начислено ([\d.]+) ALFA/.exec(text))) of(id).cashback += Number(m[1]);
     else if (/^Бонус за друга/.test(what) && (m = /начислено ([\d.]+) ALFA/.exec(text))) of(id).bonus += Number(m[1]);
-    else if (/^Открыл /.test(what) && (m = /выпало ([\d.]+) (ALFA|★)/.exec(text))) {
-      var c = of(id), price = /за ([\d.]+) ALFA/.exec(what);
-      c.opened++; c.spent += price ? Number(price[1]) : 0;
-      if (m[2] === '★') c.wonStars += Number(m[1]); else c.wonAlfa += Number(m[1]);
-    } else if (/^Обменял/.test(what) && (m = /^([\d.]+) ★/.exec(text))) of(id).swapped += Number(m[1]);
+    else if (/^Открыл /.test(what) && (m = /выпало ([\d.]+) (ALFA|★)/.exec(text))) { var c = of(id); if (m[2] === '★') c.wonStars += Number(m[1]); }
   });
-  var round = function (x) { return Math.round(x * 1e4) / 1e4; };
-  return Object.keys(all).map(function (id) {
-    var c = all[id], w = purse(id);
-    c.alfa = w.alfa; c.stars = w.stars;
-    c.who = id === String(ADMIN_ID) ? 'Админ' : w.who || c.who || nameOf(id);
-    c.paid = round(c.paid);
-    c.profit = round(c.paid - (c.bought + c.wonStars) * STAR_COST);
+  var list = Object.keys(all).map(function (id) {
+    var c = all[id];
+    c.who = id === String(ADMIN_ID) ? 'Админ' : c.who || nameOf(id);
+    c.paid = Math.round(c.paid * 1e4) / 1e4;
     return c;
-  }).sort(function (a, b) { return b.paid - a.paid || b.opened - a.opened; });
+  });
+  list.forEach(function (c) { if (c.ref) c.invitedBy = all[c.ref].who; });
+  return list.sort(function (a, b) { return b.paid - a.paid || b.first - a.first; });
 }
 /** Лист «Клиенты» переписываем целиком. Числа пишем числами, чтобы их можно было складывать. */
 function writeClients(list) {
   if (!sheet('Клиенты')) SpreadsheetApp.getActive().insertSheet('Клиенты');
   var table = [CLIENT_COLS].concat(list.map(function (c) {
-    return ["'" + c.id, "'" + c.who, c.orders, c.bought, c.wonStars, c.paid, c.opened, c.stars, c.profit];
+    return ["'" + c.who, "'" + (c.first ? stamp(c.first).slice(0, 16) : ''), "'" + c.invitedBy, c.bought, c.paid, c.cashback, c.bonus, c.wonStars, "'" + c.id];
   }));
   sheet('Клиенты').clearContents(); // чтобы не оставались старые столбцы
   sheet('Клиенты').getRange(1, 1, table.length, CLIENT_COLS.length).setValues(table);
@@ -337,7 +337,9 @@ function visit(from, opened) {
   v.who = label(from.username, from.first_name, id);
   v.last = now;
   v.visits += opened;
+  var isNew = !v.row;
   putVisit(v);
+  if (isNew) refreshClients();
 }
 function stats() {
   var list = visits().sort(function (a, b) { return b.last - a.last; });

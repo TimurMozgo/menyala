@@ -143,7 +143,7 @@ export function Admin() {
       <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
       <p className="demo">Боксы действуют для всех. Баннеры пока только в этом браузере.</p>
       <div className="bd amenu">
-        {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной'], ['visits', 'Кто заходил и кто купил'], ['clients', 'Покупки, кэшбэк, боксы по каждому']] as const).map(([k, sub]) => (
+        {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной'], ['visits', 'Кто заходил и кто купил'], ['clients', 'Кто заходил, купил и выиграл']] as const).map(([k, sub]) => (
           <button key={k} type="button" className="abig" onClick={() => open(k)}><b>{TITLES[k]}</b><small>{sub}</small><i>›</i></button>))}
         {dirty && <p className="warn sm">Есть несохранённые изменения: откройте раздел и нажмите «Сохранить».</p>}
         <button className="ghost mini" onClick={reset}>{sureReset ? 'Точно? Боксы и баннеры станут как вначале' : 'Вернуть начальные значения'}</button>
