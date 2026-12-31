@@ -259,7 +259,7 @@ function reward(o) {
  * Считаем только выданные заявки. Себестоимость звезды на Fragment: 0.015 USDT.
  */
 var STAR_COST = 0.015;
-var CLIENT_COLS = ['ID', 'Клиент', 'Покупок', 'Купил ★', 'Заплатил USDT', 'Кэшбэк ALFA', 'Бонус за друзей ALFA', 'Открыл боксов', 'Потратил на боксы ALFA', 'Выиграл в боксах ALFA', 'Выиграл в боксах ★', 'Обменял ★ на ALFA', 'Остаток ALFA', 'Остаток ★', 'Наш заработок USDT'];
+var CLIENT_COLS = ['ID', 'Клиент', 'Покупок', 'Купил ★', 'Выиграл в боксах ★', 'Заплатил USDT', 'Открыл боксов', 'Остаток ★', 'Наш заработок USDT'];
 function clients() {
   var all = {};
   var of = function (id) {
@@ -296,8 +296,9 @@ function clients() {
 function writeClients(list) {
   if (!sheet('Клиенты')) SpreadsheetApp.getActive().insertSheet('Клиенты');
   var table = [CLIENT_COLS].concat(list.map(function (c) {
-    return ["'" + c.id, "'" + c.who, c.orders, c.bought, c.paid, c.cashback, c.bonus, c.opened, c.spent, c.wonAlfa, c.wonStars, c.swapped, c.alfa, c.stars, c.profit];
+    return ["'" + c.id, "'" + c.who, c.orders, c.bought, c.wonStars, c.paid, c.opened, c.stars, c.profit];
   }));
+  sheet('Клиенты').clearContents(); // чтобы не оставались старые столбцы
   sheet('Клиенты').getRange(1, 1, table.length, CLIENT_COLS.length).setValues(table);
 }
 /** Лист статистики не должен ломать покупку или бокс. */
