@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { num } from './data';
+import { isOwner } from './owner';
 import { poll } from './poll';
 import { MOVES, operList, operMove, OperSettings, operSave, StarOrder, Status, STATUS } from './server';
 
@@ -10,6 +11,7 @@ const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получ�
 /** embedded: тот же экран внутри выезжающего раздела админки, без своей шапки. */
 export function Operator({ embedded, entered }: { embedded?: boolean; entered?(): void }) {
   const [key, setKey] = useState(read());
+  const signed = !!key || isOwner(); // хозяина в Telegram сервер узнаёт без ключа
   const [typed, setTyped] = useState('');
   const [orders, setOrders] = useState<StarOrder[]>([]);
   const [form, setForm] = useState<OperSettings>();
@@ -23,7 +25,7 @@ export function Operator({ embedded, entered }: { embedded?: boolean; entered?()
     setForm((old) => { if (!old) setPrice(String(x.settings.starUsd)); return old ?? x.settings; });
   };
   useEffect(() => {
-    if (!key) return;
+    if (!signed) return;
     void load(key).catch((e) => { setMsg(text(e)); });
     return poll(() => load(key).catch((e) => setMsg(text(e))), 12_000);
   }, [key]);
@@ -45,7 +47,7 @@ export function Operator({ embedded, entered }: { embedded?: boolean; entered?()
     setBusy(false);
   };
   const page = (body: ReactNode) => embedded ? <>{body}</> : <div className="app admin"><header className="top"><strong>Оператор</strong><a className="chip" href="#admin">Админка</a><a className="chip" href="#">Приложение</a></header>{body}</div>;
-  if (!key) return page(<div className="bd"><section className="pl">
+  if (!signed) return page(<div className="bd"><section className="pl">
     <label className="af"><span>Ключ оператора</span><input type="password" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void enter(); }} /></label>
     {msg && <p className="warn" role="status">{msg}</p>}<button className="gold" disabled={!typed.trim()} onClick={() => void enter()}>Войти</button></section></div>);
   const hot = orders.filter((o) => ['check', 'payout', 'dispute'].includes(o.status)), rest = orders.filter((o) => !hot.includes(o));

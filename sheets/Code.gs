@@ -546,9 +546,12 @@ function route(path, body, key) {
   }
   if (p[0] === 'admin' && p[1] === 'orders' && p.length === 3) return decide(p[2], body);
   if (p[0] === 'operator') {
-    var secret = PropertiesService.getScriptProperties().getProperty('OPERATOR_KEY') || '';
-    if (secret.length < 16) refuse('Ключ оператора ещё не задан в свойствах скрипта.');
-    if (key !== secret) { Utilities.sleep(1500); refuse('Неверный ключ.'); }
+    // Хозяину ключ не нужен: его узнаём по подписи Telegram. Остальным только по ключу.
+    if (tgId(body && body.initData, 86400) !== String(ADMIN_ID)) {
+      var secret = PropertiesService.getScriptProperties().getProperty('OPERATOR_KEY') || '';
+      if (secret.length < 16) refuse('Ключ оператора ещё не задан в свойствах скрипта.');
+      if (key !== secret) { Utilities.sleep(1500); refuse(key ? 'Неверный ключ.' : 'Закройте приложение и откройте его из бота заново.'); }
+    }
     if (p.length === 1) {
       var hot = ['check', 'payout', 'dispute'];
       var list = fresh().sort(function (a, b) { return (hot.indexOf(b.status) >= 0) - (hot.indexOf(a.status) >= 0) || b.created - a.created; });

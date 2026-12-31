@@ -52,9 +52,9 @@ export const paidOrder = (id: string, receipt = ''): Promise<StarOrder> => {
   return call(`/orders/${id}/paid`, { receipt, from: { id: u?.id, username: u?.username } });
 };
 export const cancelOrder = (id: string): Promise<StarOrder> => call(`/orders/${id}/cancel`, {});
-export const operList = (key: string): Promise<{ settings: OperSettings; orders: StarOrder[] }> => call('/operator', undefined, key);
-export const operMove = (key: string, o: StarOrder, status: Status): Promise<StarOrder> => call(`/operator/orders/${o.id}`, { was: o.status, status }, key);
-export const operSave = (key: string, s: OperSettings): Promise<OperSettings> => call('/operator/settings', s, key);
+export const operList = (key: string): Promise<{ settings: OperSettings; orders: StarOrder[] }> => call('/operator', { initData: webApp()?.initData }, key);
+export const operMove = (key: string, o: StarOrder, status: Status): Promise<StarOrder> => call(`/operator/orders/${o.id}`, { was: o.status, status, initData: webApp()?.initData }, key);
+export const operSave = (key: string, s: OperSettings): Promise<OperSettings> => call('/operator/settings', { ...s, initData: webApp()?.initData }, key);
 /** Решение админа из кнопки бота: сервер проверяет подпись Telegram, ключ не нужен. */
 export const decideOrder = (id: string, decision?: 'approve' | 'reject' | 'done', reason?: string): Promise<StarOrder> =>
   call(`/admin/orders/${id}`, { initData: webApp()?.initData, decision, reason });
