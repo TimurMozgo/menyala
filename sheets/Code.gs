@@ -19,6 +19,15 @@ var GAME = {
   boxes: [{ on: true, price: 0, prizes: [prize('ALFA', 1, 60), prize('ALFA', 5, 30), prize('ALFA', 10, 10)] }, paidBox(100, 1), paidBox(500, 5), paidBox(2500, 25), paidBox(10000, 100)],
   alfaPerStar: 8.2, minWithdraw: 15,
 };
+/** Время в таблице пишем по-человечески, по Киеву; внутри скрипт считает в миллисекундах. */
+var ZONE = 'Europe/Kiev', FORMAT = 'dd.MM.yyyy HH:mm:ss';
+var TIMES = ['created', 'deadline', 'updated'];
+function stamp(ms) { return Number(ms) ? Utilities.formatDate(new Date(Number(ms)), ZONE, FORMAT) : ''; }
+/** Читает и новый вид, и старые строки с миллисекундами. */
+function unstamp(text) {
+  var t = String(text || '');
+  return /^\d*$/.test(t) ? Number(t) : Utilities.parseDate(t, ZONE, FORMAT).getTime();
+}
 var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
 var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason']; // tg: проверенный Telegram ID клиента, reason: причина отказа
@@ -76,6 +85,7 @@ function orders() {
   return sheet('Заявки').getDataRange().getDisplayValues().slice(1).map(function (r, i) {
     var o = { row: i + 2 };
     COLS.forEach(function (c, k) { o[c] = String(r[k] || ''); });
+    TIMES.forEach(function (c) { o[c] = String(unstamp(o[c])); });
     return o;
   });
 }
@@ -91,8 +101,8 @@ function move(o, to, who) {
   var was = o.status;
   o.status = to;
   sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1).setValue(to);
-  sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(String(Date.now()));
-  addRow('Журнал', [new Date().toISOString(), o.no, who, was, to]);
+  sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(stamp(Date.now()));
+  addRow('Журнал', [stamp(Date.now()), o.no, who, was, to]);
   if (to === 'done') reward(o); // из «done» переходов нет, значит начислим один раз
   return view(o);
 }
@@ -179,13 +189,13 @@ function purse(tg) {
   var s = sheet('Кошельки'), rows = s ? s.getDataRange().getDisplayValues() : [];
   for (var i = 1; i < rows.length; i++) if (String(rows[i][0]) === tg) {
     var n = function (k) { return Number(String(rows[i][k]).replace(',', '.')) || 0; };
-    return { row: i + 1, tg: tg, alfa: n(1), stars: n(2), readyAt: n(3), turnover: n(4) };
+    return { row: i + 1, tg: tg, alfa: n(1), stars: n(2), readyAt: unstamp(rows[i][3]), turnover: n(4) };
   }
   return { row: 0, tg: tg, alfa: 0, stars: 0, readyAt: 0, turnover: 0 };
 }
 function keep(w) {
   if (!sheet('Кошельки')) { SpreadsheetApp.getActive().insertSheet('Кошельки'); addRow('Кошельки', WALLET_COLS); }
-  var values = WALLET_COLS.map(function (c) { return String(typeof w[c] === 'number' ? Math.round(w[c] * 1e4) / 1e4 : w[c]); });
+  var values = WALLET_COLS.map(function (c) { if (c === 'readyAt') return stamp(w[c]); return String(typeof w[c] === 'number' ? Math.round(w[c] * 1e4) / 1e4 : w[c]); });
   if (w.row) sheet('Кошельки').getRange(w.row, 1, 1, values.length).setNumberFormat('@').setValues([values]);
   else addRow('Кошельки', values);
 }
@@ -193,7 +203,7 @@ function give(tg, alfa, stars, why) {
   var w = purse(tg);
   w.alfa += alfa; w.turnover += stars;
   keep(w);
-  addRow('Журнал', [new Date().toISOString(), why, 'ALFA', tg, alfa]);
+  addRow('Журнал', [stamp(Date.now()), why, 'ALFA', tg, alfa]);
 }
 /** Кэшбэк и бонус за друга: только после выдачи звёзд, чтобы отклонённая заявка ничего не принесла. */
 function reward(o) {
@@ -253,7 +263,7 @@ function wallet(p, body) {
     for (var i = 0; i < box.prizes.length; i++) { roll -= box.prizes[i].chance; if (roll < 0) { won = box.prizes[i]; break; } }
     if (won.kind === 'STAR') w.stars += won.amount; else w.alfa += won.amount;
     keep(w);
-    addRow('Журнал', [new Date().toISOString(), 'бокс ' + body.box, won.kind, me, won.amount]);
+    addRow('Журнал', [stamp(Date.now()), 'бокс ' + body.box, won.kind, me, won.amount]);
     return { prize: won, wallet: show() };
   }
   if (p[1] === 'exchange') {
@@ -261,7 +271,7 @@ function wallet(p, body) {
     if (!got) refuse('Пока нечего менять.');
     w.alfa += got; w.stars = 0;
     keep(w);
-    addRow('Журнал', [new Date().toISOString(), 'обмен звёзд', 'ALFA', me, got]);
+    addRow('Журнал', [stamp(Date.now()), 'обмен звёзд', 'ALFA', me, got]);
     return show();
   }
   refuse('Нет такого адреса.');
@@ -325,7 +335,7 @@ function create(body) {
   };
   var mine = o.tg && friends().filter(function (f) { return f.id === o.tg; })[0];
   if (mine) o.ref = mine.ref;
-  addRow('Заявки', COLS.map(function (c) { return o[c]; }));
+  addRow('Заявки', COLS.map(function (c) { return TIMES.indexOf(c) < 0 ? o[c] : stamp(o[c]); }));
   return view(o);
 }
 
@@ -337,6 +347,7 @@ function friends() {
   return s.getDataRange().getDisplayValues().slice(1).map(function (r) {
     var f = {};
     FRIEND_COLS.forEach(function (c, k) { f[c] = String(r[k] || ''); });
+    f.when = unstamp(f.when);
     return f;
   });
 }
@@ -348,7 +359,7 @@ function addFriend(from, arg) {
   if (!sheet('Рефералы')) { SpreadsheetApp.getActive().insertSheet('Рефералы'); addRow('Рефералы', FRIEND_COLS); }
   // Имя пишет сам человек: без «=» и «+» в начале таблица не примет его за формулу.
   var name = String(from.first_name || '').replace(/^[\s=+]+/, '').slice(0, 40);
-  addRow('Рефералы', [id, m[1], String(from.username || '').replace(/\W/g, ''), name, Date.now()]);
+  addRow('Рефералы', [id, m[1], String(from.username || '').replace(/\W/g, ''), name, stamp(Date.now())]);
 }
 
 /** Сообщения боту присылает сам Telegram. Ответ через HtmlService: на обычный ответ скрипта Telegram шлёт сообщение повторно. */
