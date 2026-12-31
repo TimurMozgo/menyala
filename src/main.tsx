@@ -25,6 +25,7 @@ import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate, STAR_LEVELS } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Auto, Opening } from './opening';
+import { AlfaCounter } from './counter';
 import { preload, Sheet, Top } from './ui';
 import { hasKey, isOwner } from './owner';
 import stamp from './art/stamp.webp';
@@ -170,7 +171,7 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   const price = (i: number) => (CFG.boxes[i]!.price ? `${num(CFG.boxes[i]!.price)} ALFA` : wait ? (wallet.bonus ? `Бонус: ${wallet.bonus}` : wait) : 'Даром');
   const on = BOXES.map((b, i) => ({ b, i })).filter((x) => CFG.boxes[x.i]!.on);
   return (<><Top title="Боксы" back={back} /><div className="bd">
-    <div className="row sm"><span className="dim">Выбирай, что вскрываем</span><b className="money">{num(wallet.alfa)} ALFA</b></div>
+    <div className="row sm"><span className="dim">Выбирай, что вскрываем</span><AlfaCounter value={wallet.alfa} /></div>
     <div className="g2">{on.map(({ b, i }) => (
       <button key={i} className={`card ${i === 4 ? 'wide' : ''}`} style={{ '--c': b.color } as CSSProperties} onClick={() => { feel('tap'); pick(i); }}>
         <b>{b.name}</b><img src={b.art} alt="" /><span className="price">{price(i)}</span>
@@ -271,7 +272,7 @@ function App() {
   const opened = useRef(false);
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
   const [lack, setLack] = useState<number>();
-  const [opening, setOpening] = useState<{ box: number; prize?: Prize; n: number; run: number; auto?: Auto; top: number }>();
+  const [opening, setOpening] = useState<{ box: number; prize?: Prize; n: number; run: number; auto?: Auto; top: number; before: number }>();
   const [star, setStar] = useState<StarOrder>();
   useEffect(() => { const id = savedOrder(); if (id) void getOrder(id).then(setStar, () => {}); }, [target]);
   // Кэшбэк и бонус за друзей сервер начисляет сам: здесь только обновляем цифры.
@@ -314,7 +315,7 @@ function App() {
     opened.current = true;
     const n = Date.now();
     // Ролик запускаем сразу по нажатию (иначе телефон включит его без звука), приз подставим, когда ответит сервер.
-    setBoxNote(''); setPicked(undefined); setOpening({ box: i, n, run: series?.run ?? n, top: series?.top ?? i, auto: series?.auto });
+    setBoxNote(''); setPicked(undefined); setOpening({ box: i, n, run: series?.run ?? n, top: series?.top ?? i, auto: series?.auto, before: wallet.alfa - CFG.boxes[i]!.price });
     void openBox(i).then((r) => { apply(r.wallet); setOpening((o) => (o?.n === n ? { ...o, prize: r.prize } : o)); },
       (e) => { setOpening(undefined); setPicked(i); setBoxNote(e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.'); void getWallet().then(apply, () => {}); })
       .finally(() => { opened.current = false; });
@@ -386,7 +387,7 @@ function App() {
           : <p className="dim sm">Доплата звёздами: сегодня не больше {num(leftToday)} ★, а нужно {num(lackStars)} ★.</p>}
         {cheaper !== undefined && <button className="ghost" onClick={() => { setLack(undefined); setPicked(cheaper); }}>Открыть бокс подешевле</button>}
       </Sheet>}
-      {opening && <Opening key={opening.run} index={opening.box} round={opening.n} prize={opening.prize} auto={opening.auto} again={again()} onAgain={() => open(opening.box)} onNext={nextAuto} onStop={() => setOpening((o) => o?.auto && { ...o, auto: { ...o.auto, stop: true } })} onClose={() => setOpening(undefined)} onBuy={() => { setOpening(undefined); go('stars'); }} onBalance={() => { setOpening(undefined); go('me'); }} />}
+      {opening && <Opening key={opening.run} index={opening.box} round={opening.n} prize={opening.prize} alfaBefore={opening.before} alfaAfter={wallet.alfa} auto={opening.auto} again={again()} onAgain={() => open(opening.box)} onNext={nextAuto} onStop={() => setOpening((o) => o?.auto && { ...o, auto: { ...o.auto, stop: true } })} onClose={() => setOpening(undefined)} onBuy={() => { setOpening(undefined); go('stars'); }} onBalance={() => { setOpening(undefined); go('me'); }} />}
     </div>
   );
 }

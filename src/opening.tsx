@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Prize } from './config';
 import { BOXES, KIND, num } from './data';
 import { feel, isMuted, playWin } from './fx';
+import { AlfaCounter } from './counter';
 
 /** Автооткрытие: боксы идут один за другим, пока хватает ALFA или не нажали «Стоп». */
 export interface Auto { stop: boolean; over: boolean; broke?: boolean }
 
 /** Ролик братка, затем приз поверх последнего кадра. Приз выбирает и зачисляет сервер, пока идёт ролик. */
-export function Opening({ index, round, prize, auto, again, onAgain, onNext, onStop, onClose, onBuy, onBalance }: { index: number; round: number; prize?: Prize; auto?: Auto; again: string; onAgain(): void; onNext(): void; onStop(): void; onClose(): void; onBuy(): void; onBalance(): void }) {
+export function Opening({ index, round, prize, alfaBefore, alfaAfter, auto, again, onAgain, onNext, onStop, onClose, onBuy, onBalance }: { index: number; round: number; prize?: Prize; alfaBefore: number; alfaAfter: number; auto?: Auto; again: string; onAgain(): void; onNext(): void; onStop(): void; onClose(): void; onBuy(): void; onBalance(): void }) {
   const box = BOXES[index]!;
   const video = useRef<HTMLVideoElement>(null);
   const [done, setDone] = useState(false);
@@ -35,6 +36,8 @@ export function Opening({ index, round, prize, auto, again, onAgain, onNext, onS
   return (
     <div className="stage" role="dialog" aria-modal="true" aria-label={box.name}>
       <video ref={video} src={box.video} poster={box.poster} playsInline preload="auto" onPlaying={() => { setLoading(false); feel('boom'); }} onEnded={finish} onError={finish} />
+      {/* Пока идёт ролик, приз не выдаём: показываем баланс без него. */}
+      <div className="stagealfa"><AlfaCounter big value={done && prize ? alfaAfter : alfaBefore} /></div>
       {!done && <button className="skip" aria-label="Пропустить ролик" onClick={skip}>{loading && <span>Загружаем…</span>}</button>}
       {done && !prize && <div className="winbox"><div className="sp" /><b>Секунду, считаем приз…</b></div>}
       {done && prize && <div className="winbox">
