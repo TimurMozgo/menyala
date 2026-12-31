@@ -30,7 +30,7 @@ function unstamp(text) {
 }
 var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
-var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason']; // tg: проверенный Telegram ID клиента, reason: причина отказа
+var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason', 'client']; // tg: проверенный Telegram ID клиента, reason: причина отказа, client: его имя
 var MOVES = { wait: ['check'], check: ['payout', 'dispute', 'rejected'], payout: ['done', 'dispute'], dispute: ['payout', 'refund', 'rejected'], closed: ['dispute'], rejected: ['dispute'], done: [], refund: [] };
 
 function setup() {
@@ -44,7 +44,7 @@ function setup() {
   };
   make('Заявки', [COLS]);
   make('Настройки', [['что', 'значение'], ['starUsd', '0.018'], ['wallet', WALLET], ['minutes', '15'], ['operator', 'нет']]);
-  make('Журнал', [['когда', 'заявка', 'кто', 'было', 'стало']]);
+  make('Журнал', [['Когда', 'Что случилось', 'Кто', 'Подробности', 'ID']]);
 }
 
 function doGet() { return reply({ ok: 'Меняла: сервер заявок работает.' }); }
@@ -102,9 +102,21 @@ function move(o, to, who) {
   o.status = to;
   sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1).setValue(to);
   sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(stamp(Date.now()));
-  addRow('Журнал', [stamp(Date.now()), o.no, who, was, to]);
+  var by = who === 'client' ? o.client || 'Клиент' : who === 'server' ? 'Сервер (время вышло)' : 'Админ';
+  log('Заявка №' + o.no + ': ' + STATUS_RU[to], by, o.stars + ' ★ для @' + o.username + ', ' + o.amount + ' USDT', o.tg);
   if (to === 'done') reward(o); // из «done» переходов нет, значит начислим один раз
   return view(o);
+}
+/** Журнал читает человек: что случилось, кто и подробности. ID в конце на случай разбора. */
+var STATUS_RU = { wait: 'ждёт оплату', check: 'на рассмотрении', payout: 'одобрена', done: 'звёзды выданы', closed: 'закрыта', dispute: 'спор', refund: 'возврат', rejected: 'отклонена' };
+function log(what, who, details, id) { addRow('Журнал', [stamp(Date.now()), what, who, details, id || '']); }
+/** Имя по ID: из посещений и приглашений, а если там нет, спрашиваем у Telegram. */
+function nameOf(id) {
+  if (id === String(ADMIN_ID)) return 'Админ';
+  var v = visits().filter(function (x) { return x.id === id; })[0];
+  if (v) return v.who;
+  var f = friends().filter(function (x) { return x.id === id; })[0];
+  return f ? label(f.username, f.name, id) : inviter(id);
 }
 /** Просроченные неоплаченные заявки закрываются при любом обращении к списку. */
 function fresh() {
@@ -188,14 +200,14 @@ function testBot() {
 }
 
 /** Баланс ALFA, выигранные звёзды и бесплатный бокс. Ключ строки: проверенный Telegram ID. */
-var WALLET_COLS = ['tg', 'alfa', 'stars', 'readyAt', 'turnover'];
+var WALLET_COLS = ['tg', 'alfa', 'stars', 'readyAt', 'turnover', 'who'];
 function purse(tg) {
   var s = sheet('Кошельки'), rows = s ? s.getDataRange().getDisplayValues() : [];
   for (var i = 1; i < rows.length; i++) if (String(rows[i][0]) === tg) {
     var n = function (k) { return Number(String(rows[i][k]).replace(',', '.')) || 0; };
-    return { row: i + 1, tg: tg, alfa: n(1), stars: n(2), readyAt: unstamp(rows[i][3]), turnover: n(4) };
+    return { row: i + 1, tg: tg, alfa: n(1), stars: n(2), readyAt: unstamp(rows[i][3]), turnover: n(4), who: String(rows[i][5] || '') };
   }
-  return { row: 0, tg: tg, alfa: 0, stars: 0, readyAt: 0, turnover: 0 };
+  return { row: 0, tg: tg, alfa: 0, stars: 0, readyAt: 0, turnover: 0, who: '' };
 }
 function keep(w) {
   if (!sheet('Кошельки')) { SpreadsheetApp.getActive().insertSheet('Кошельки'); addRow('Кошельки', WALLET_COLS); }
@@ -205,21 +217,21 @@ function keep(w) {
 }
 function give(tg, alfa, stars, why) {
   var w = purse(tg);
-  w.alfa += alfa; w.turnover += stars;
+  w.alfa += alfa; w.turnover += stars; w.who = w.who || nameOf(tg);
   keep(w);
-  addRow('Журнал', [stamp(Date.now()), why, 'ALFA', tg, alfa]);
+  log(why, w.who, '+' + alfa + ' ALFA', tg);
 }
 /** Кэшбэк и бонус за друга: только после выдачи звёзд, чтобы отклонённая заявка ничего не принесла. */
 function reward(o) {
   if (!o.tg) return;
   tidy();
   var stars = Number(o.stars);
-  give(o.tg, stars * ALFA_PER_STAR, stars, o.no);
+  give(o.tg, stars * ALFA_PER_STAR, stars, 'Кэшбэк за заявку №' + o.no);
   var seen = visits().filter(function (v) { return v.id === o.tg; })[0];
   if (seen) { seen.bought += stars; putVisit(seen); }
   var friend = friends().filter(function (f) { return f.id === o.tg; })[0];
   if (!friend) return;
-  give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, o.no);
+  give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, 'Бонус за друга, заявка №' + o.no);
   sheet('Рефералы').getRange(friend.row, 4, 1, 2).setNumberFormat('@').setValues([[String(friend.bought + stars), String(friend.earned + stars * ALFA_PER_FRIEND_STAR)]]);
 }
 
@@ -295,9 +307,10 @@ function saveGame(body, key) {
 }
 /** Всё про боксы решает сервер: приложение только показывает ролик и то, что выпало. */
 function wallet(p, body) {
-  var me = tgId(body.initData);
-  if (!me) refuse('Боксы и ALFA работают только внутри Telegram.');
-  var g = game(), w = purse(me);
+  var user = tgUser(body.initData);
+  if (!user) refuse('Боксы и ALFA работают только внутри Telegram.');
+  var me = String(user.id), g = game(), w = purse(me);
+  w.who = label(user.username, user.first_name, me);
   var show = function () { return { alfa: w.alfa, stars: w.stars, readyAt: w.readyAt, turnover: w.turnover, boxes: g.boxes, alfaPerStar: g.alfaPerStar, minWithdraw: g.minWithdraw }; };
   if (p.length === 1) return show();
   if (p[1] === 'open') {
@@ -314,15 +327,16 @@ function wallet(p, body) {
     for (var i = 0; i < box.prizes.length; i++) { roll -= box.prizes[i].chance; if (roll < 0) { won = box.prizes[i]; break; } }
     if (won.kind === 'STAR') w.stars += won.amount; else w.alfa += won.amount;
     keep(w);
-    addRow('Журнал', [stamp(Date.now()), 'бокс ' + body.box, won.kind, me, won.amount]);
+    log(box.price ? 'Открыл бокс за ' + box.price + ' ALFA' : 'Открыл бесплатный бокс', w.who, '+' + won.amount + (won.kind === 'STAR' ? ' ★' : ' ALFA'), me);
     return { prize: won, wallet: show() };
   }
   if (p[1] === 'exchange') {
     var got = Math.floor(w.stars * g.alfaPerStar);
     if (!got) refuse('Пока нечего менять.');
+    var spent = w.stars;
     w.alfa += got; w.stars = 0;
     keep(w);
-    addRow('Журнал', [stamp(Date.now()), 'обмен звёзд', 'ALFA', me, got]);
+    log('Обменял звёзды на ALFA', w.who, '-' + spent + ' ★, +' + got + ' ALFA', me);
     return show();
   }
   refuse('Нет такого адреса.');
@@ -370,7 +384,7 @@ function create(body) {
   if (!(stars % 1 === 0 && stars >= 50 && stars <= 999999)) refuse('Минимум 50 звёзд.');
   var s = settings();
   if (!s.operator || !tonAddress(s.wallet)) refuse('Оператор отошёл, заявки пока не принимаем.');
-  var list = fresh(), now = Date.now();
+  var list = fresh(), now = Date.now(), user = tgUser(body.initData);
   // Адресов клиентов Google не показывает, поэтому предел общий.
   if (list.filter(function (o) { return o.status === 'wait'; }).length >= 100 || list.filter(function (o) { return Number(o.created) > now - 3600000; }).length >= 60) refuse('Слишком много заявок подряд, попробуйте позже.');
   var cents = Math.ceil(Math.round(stars * s.starUsd * 1e6) / 1e4);
@@ -382,7 +396,7 @@ function create(body) {
   var o = {
     id: Utilities.getUuid(), no: String(1048 + list.length), created: String(now), deadline: String(now + s.minutes * 60000), username: username,
     stars: String(stars), amount: free[Math.floor(Math.random() * free.length)], wallet: s.wallet, status: 'wait',
-    ref: '', updated: String(now), tg: tgId(body.initData),
+    ref: '', updated: String(now), tg: user ? String(user.id) : '', client: user ? label(user.username, user.first_name, user.id) : '',
   };
   var mine = o.tg && friends().filter(function (f) { return f.id === o.tg; })[0];
   if (mine) o.ref = mine.ref;
