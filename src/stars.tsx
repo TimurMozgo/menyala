@@ -10,6 +10,7 @@ import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder
 import { Sheet, Top } from './ui';
 import { UserPic } from './userpic';
 import { shrinkReceipt } from './receipt';
+import { poll } from './poll';
 
 const tg = () => (window as any).Telegram?.WebApp;
 /** Покупка идёт и внутри Telegram: так решил владелец. Там ссылки ton:// не открываются, поэтому кнопки кошелька нет. */
@@ -107,8 +108,7 @@ export function StarOrderScreen({ start, now, home, again }: { start: StarOrder;
   const live = o.status !== 'done' && o.status !== 'refund';
   useEffect(() => {
     if (!live) return;
-    const t = setInterval(() => { void getOrder(o.id).then((x) => { if (x.status === 'done' && o.status !== 'done') { feel('win'); playWin(); } setO(x); }, () => {}); }, 5000);
-    return () => clearInterval(t);
+    return poll(() => getOrder(o.id).then((x) => { if (x.status === 'done' && o.status !== 'done') { feel('win'); playWin(); } setO(x); }), 7000);
   }, [o.id, o.status, live]);
   const act = async (f: (id: string) => Promise<StarOrder>) => {
     feel('tap'); setBusy(true); setNote('');

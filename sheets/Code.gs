@@ -28,6 +28,12 @@ function unstamp(text) {
   var t = String(text || '');
   return /^\d*$/.test(t) ? Number(t) : Utilities.parseDate(t, ZONE, FORMAT).getTime();
 }
+/**
+ * Пишем всё текстом через апостроф. Формат ячеек не трогаем: если лист превращён в «таблицу» Google,
+ * смена формата падает с ошибкой, и заявка остаётся без уведомления.
+ */
+function put(range, rows) { range.setValues(rows.map(function (r) { return r.map(function (v) { return "'" + String(v); }); })); }
+var locked = false; // менять лист можно только под блокировкой
 var note = null; // сообщения в Telegram: отправляются после снятия блокировки
 var WALLET = 'UQADek6md1mcky6bDdM-CMdMm9ewJXypyDUopwlTORX2aT_o';
 var COLS = ['id', 'no', 'created', 'deadline', 'username', 'stars', 'amount', 'wallet', 'status', 'ref', 'updated', 'tg', 'reason', 'client']; // tg: проверенный Telegram ID клиента, reason: причина отказа, client: его имя
@@ -54,10 +60,12 @@ function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
     note = null;
-    var lock = LockService.getScriptLock();
-    lock.waitLock(20000);
+    var path = String(q.path || ''), lock = null;
+    // Блокировка только там, где что-то меняется: чтения идут параллельно и не выстраиваются в очередь.
+    locked = writes(path, q.body || {});
+    if (locked) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
     var result;
-    try { result = route(String(q.path || ''), q.body, String(q.key || '')); } finally { lock.releaseLock(); }
+    try { result = route(path, q.body, String(q.key || '')); } finally { if (lock) lock.releaseLock(); }
     if (note && note.order) notify(note.order, note.receipt, note.from);
     if (note && note.tg) send('sendMessage', { chat_id: note.tg, text: note.text });
     return reply(result);
@@ -67,6 +75,14 @@ function doPost(e) {
   }
 }
 
+function writes(path, body) {
+  var p = path.split('/').filter(String);
+  if (p[0] === 'orders') return p.length !== 2;
+  if (p[0] === 'operator' || p[0] === 'wallet') return p.length > 1;
+  if (p[0] === 'admin') return !!body.decision;
+  if (p[0] === 'game') return !!body.boxes;
+  return p[0] === 'visit';
+}
 function reply(x) { return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON); }
 function refuse(message) { var e = new Error(message); e.refuse = true; throw e; }
 function sheet(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
@@ -77,7 +93,7 @@ function settings() {
   return { starUsd: Number(map.starUsd.replace(',', '.')), wallet: map.wallet, minutes: Number(map.minutes), operator: map.operator === 'да' };
 }
 function saveSettings(s) {
-  sheet('Настройки').getRange(2, 1, 4, 2).setNumberFormat('@').setValues([['starUsd', String(s.starUsd)], ['wallet', s.wallet], ['minutes', String(s.minutes)], ['operator', s.operator ? 'да' : 'нет']]);
+  put(sheet('Настройки').getRange(2, 1, 4, 2), [['starUsd', s.starUsd], ['wallet', s.wallet], ['minutes', s.minutes], ['operator', s.operator ? 'да' : 'нет']]);
 }
 
 function orders() {
@@ -92,7 +108,7 @@ function orders() {
 /** Не appendRow: он сам угадывает тип и делает из суммы 1.8067 дату. Сначала «простой текст», потом значения. */
 function addRow(name, values) {
   var s = sheet(name);
-  s.getRange(s.getLastRow() + 1, 1, 1, values.length).setNumberFormat('@').setValues([values.map(String)]);
+  put(s.getRange(s.getLastRow() + 1, 1, 1, values.length), [values]);
 }
 function view(o) {
   return { id: o.id, no: Number(o.no), username: o.username, stars: Number(o.stars), amount: String(o.amount).replace(',', '.'), wallet: o.wallet, status: o.status, created: Number(o.created), deadline: Number(o.deadline), reason: o.status === 'rejected' ? o.reason : '' };
@@ -100,8 +116,8 @@ function view(o) {
 function move(o, to, who) {
   var was = o.status;
   o.status = to;
-  sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1).setValue(to);
-  sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1).setNumberFormat('@').setValue(stamp(Date.now()));
+  put(sheet('Заявки').getRange(o.row, COLS.indexOf('status') + 1), [[to]]);
+  put(sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1), [[stamp(Date.now())]]);
   var by = who === 'client' ? o.client || 'Клиент' : who === 'server' ? 'Сервер (время вышло)' : 'Админ';
   log('Заявка №' + o.no + ': ' + STATUS_RU[to], by, o.stars + ' ★ для @' + o.username + ', ' + o.amount + ' USDT', o.tg);
   if (to === 'done') reward(o); // из «done» переходов нет, значит начислим один раз
@@ -121,7 +137,10 @@ function nameOf(id) {
 /** Просроченные неоплаченные заявки закрываются при любом обращении к списку. */
 function fresh() {
   var list = orders();
-  list.forEach(function (o) { if (o.status === 'wait' && Number(o.deadline) < Date.now()) move(o, 'closed', 'server'); });
+  list.forEach(function (o) {
+    if (o.status !== 'wait' || !(Number(o.deadline) < Date.now())) return;
+    if (locked) move(o, 'closed', 'server'); else o.status = 'closed'; // без блокировки только показываем
+  });
   return list;
 }
 function find(list, id) {
@@ -212,7 +231,7 @@ function purse(tg) {
 function keep(w) {
   if (!sheet('Кошельки')) { SpreadsheetApp.getActive().insertSheet('Кошельки'); addRow('Кошельки', WALLET_COLS); }
   var values = WALLET_COLS.map(function (c) { if (c === 'readyAt') return stamp(w[c]); return String(typeof w[c] === 'number' ? Math.round(w[c] * 1e4) / 1e4 : w[c]); });
-  if (w.row) sheet('Кошельки').getRange(w.row, 1, 1, values.length).setNumberFormat('@').setValues([values]);
+  if (w.row) put(sheet('Кошельки').getRange(w.row, 1, 1, values.length), [values]);
   else addRow('Кошельки', values);
 }
 function give(tg, alfa, stars, why) {
@@ -232,7 +251,7 @@ function reward(o) {
   var friend = friends().filter(function (f) { return f.id === o.tg; })[0];
   if (!friend) return;
   give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, 'Бонус за друга, заявка №' + o.no);
-  sheet('Рефералы').getRange(friend.row, 4, 1, 2).setNumberFormat('@').setValues([[String(friend.bought + stars), String(friend.earned + stars * ALFA_PER_FRIEND_STAR)]]);
+  put(sheet('Рефералы').getRange(friend.row, 4, 1, 2), [[friend.bought + stars, friend.earned + stars * ALFA_PER_FRIEND_STAR]]);
 }
 
 function game() {
@@ -256,7 +275,7 @@ function visits() {
 }
 function putVisit(v) {
   var values = [v.id, v.who, stamp(v.first), stamp(v.last), v.visits, v.bought].map(String);
-  if (v.row) sheet('Посещения').getRange(v.row, 1, 1, values.length).setNumberFormat('@').setValues([values]);
+  if (v.row) put(sheet('Посещения').getRange(v.row, 1, 1, values.length), [values]);
   else addRow('Посещения', values);
 }
 function visit(from, opened) {
@@ -302,7 +321,7 @@ function saveGame(body, key) {
   var next = { boxes: boxes, alfaPerStar: body.alfaPerStar, minWithdraw: Number(body.minWithdraw) };
   var s = sheet('Настройки'), names = s.getDataRange().getDisplayValues().map(function (r) { return r[0]; });
   var at = names.indexOf('game') + 1 || s.getLastRow() + 1;
-  s.getRange(at, 1, 1, 2).setNumberFormat('@').setValues([['game', JSON.stringify(next)]]);
+  put(s.getRange(at, 1, 1, 2), [['game', JSON.stringify(next)]]);
   return next;
 }
 /** Всё про боксы решает сервер: приложение только показывает ролик и то, что выпало. */
@@ -359,7 +378,7 @@ function decide(id, body) {
     var reason = String(body.reason || '').replace(/\s+/g, ' ').trim();
     if (reason.length < 3 || reason.length > 200) refuse('Напишите причину отказа, от 3 до 200 знаков.');
     o.reason = reason;
-    sheet('Заявки').getRange(o.row, COLS.indexOf('reason') + 1).setNumberFormat('@').setValue(reason);
+    put(sheet('Заявки').getRange(o.row, COLS.indexOf('reason') + 1), [[reason]]);
   }
   var result = move(o, to, 'admin');
   tell(o, to);
@@ -439,7 +458,7 @@ function tidy() {
   var rows = s.getDataRange().getDisplayValues();
   if (rows[0][0] !== 'id') return;
   var next = [FRIEND_COLS].concat(rows.slice(1).map(function (r) { return friendRow(unstamp(r[4]), r[1], r[0], r[2], r[3]); }));
-  s.getRange(1, 1, next.length, FRIEND_COLS.length).setNumberFormat('@').setValues(next.map(function (r) { return r.map(String); }));
+  put(s.getRange(1, 1, next.length, FRIEND_COLS.length), next);
 }
 /** Засчитывается первое приглашение нового человека: своя ссылка и уже покупавшие не считаются. */
 function addFriend(from, arg) {
@@ -493,8 +512,12 @@ function setBot() {
 function route(path, body, key) {
   var p = path.split('/').filter(String);
   body = body || {};
-  if (p[0] === 'config') { tidy(); var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
+  if (p[0] === 'config') { var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
   if (p[0] === 'orders' && p.length === 1) return create(body);
+  if (p[0] === 'mine') { // «Мои заявки» одним запросом, а не по запросу на каждую
+    var ids = Array.isArray(body.ids) ? body.ids.slice(0, 20) : [], all = fresh();
+    return ids.map(function (id) { return all.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean).map(view);
+  }
   if (p[0] === 'visit') { var user = tgUser(body.initData); if (user) visit(user, 1); return { ok: true }; }
   if (p[0] === 'stats') { adminOnly(body, key); return stats(); }
   if (p[0] === 'wallet') return wallet(p, body);

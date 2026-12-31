@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { num } from './data';
+import { poll } from './poll';
 import { MOVES, operList, operMove, OperSettings, operSave, StarOrder, Status, STATUS } from './server';
 
 /** Страница оператора (index.html#operator). Ключ хранится только до закрытия вкладки. */
@@ -24,8 +25,7 @@ export function Operator({ embedded, entered }: { embedded?: boolean; entered?()
   useEffect(() => {
     if (!key) return;
     void load(key).catch((e) => { setMsg(text(e)); });
-    const t = setInterval(() => void load(key).then(() => {}, (e) => setMsg(text(e))), 10_000);
-    return () => clearInterval(t);
+    return poll(() => load(key).catch((e) => setMsg(text(e))), 12_000);
   }, [key]);
   const enter = async () => {
     setMsg('');

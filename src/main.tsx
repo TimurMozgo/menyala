@@ -13,8 +13,9 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
+import { getMine, sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
 import { Decide } from './decide';
+import { poll } from './poll';
 import { username } from './check';
 import { UserPic } from './userpic';
 import { BuyStars, pastOrders, savedOrder, StarOrderScreen, starsLink, useShop } from './stars';
@@ -194,13 +195,12 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
   const open = (p: Part) => {
     feel('tap'); setNote(''); setPart(p);
     if (p === 'friend') { setNoLink(''); void getFriends().then(setInvite, (e) => setNoLink(e instanceof Error ? e.message : 'Не получилось, попробуйте позже.')); }
-    if (p === 'orders') void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => setList(x.filter((o): o is StarOrder => !!o)));
+    if (p === 'orders') void getMine(pastOrders()).then(setList, () => setList([]));
   };
   // Пока список открыт, статусы обновляются сами: плашка меняет цвет без перезахода.
   useEffect(() => {
     if (part !== 'orders') return;
-    const t = setInterval(() => { void Promise.all(pastOrders().map((id) => getOrder(id).catch(() => undefined))).then((x) => { const got = x.filter((o): o is StarOrder => !!o); if (got.length) setList(got); }); }, 8000);
-    return () => clearInterval(t);
+    return poll(() => getMine(pastOrders()).then((got) => { if (got.length) setList(got); }), 15_000);
   }, [part]);
   const item = (p: Part, title: string, sub: string) => (
     <button type="button" className="pl menu" onClick={() => open(p)}><span><b>{title}</b><small>{sub}</small></span><i aria-hidden="true">›</i></button>);

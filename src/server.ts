@@ -74,3 +74,4 @@ export const saveGame = (g: Game, key: string): Promise<Game> => call('/game', s
 export const sendVisit = (): Promise<unknown> => call('/visit', signed());
 export interface Stats { total: number; today: number; week: number; buyers: number; people: { who: string; last: number; visits: number; bought: number }[] }
 export const getStats = (key: string): Promise<Stats> => call('/stats', signed(), key);
+export const getMine = (ids: string[]): Promise<StarOrder[]> => call('/mine', { ids });
