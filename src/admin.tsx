@@ -4,6 +4,7 @@ import { CFG, Config, DEFAULTS, EXCHANGE, PrizeKind, saveConfig } from './config
 import { BOXES, num } from './data';
 import { gramPrice } from './live';
 import { Operator } from './operator';
+import { Visitors } from './visitors';
 import { Game, getGame, saveGame } from './server';
 import { Sheet } from './ui';
 
@@ -47,7 +48,7 @@ function problem(c: Config): string {
   return wrong >= 0 ? `у баннера ${wrong + 1} неверная ссылка.` : '';
 }
 
-type Part = 'money' | 'boxes' | 'banners';
+type Part = 'money' | 'boxes' | 'banners' | 'visits';
 
 export function Admin() {
   const [f, setF] = useState<Config>(() => structuredClone(CFG));
@@ -135,13 +136,13 @@ export function Admin() {
   const item = (key: number, title: string, sub: string, on: boolean, go: () => void) => (
     <button key={key} type="button" className="aitem" onClick={go}><span><b>{title}</b><small>{sub}</small></span><em className={on ? 'ok' : 'dim'}>{on ? 'вкл' : 'выкл'}</em><i>›</i></button>);
   const saver = <div className="asheetsave">{msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.text}</p>}<button className="gold" onClick={save}>Сохранить</button></div>;
-  const TITLES: Record<Part, string> = { money: EXCHANGE ? 'Оператор и курсы' : 'Цена, кошелёк и заявки', boxes: 'Боксы и звёзды', banners: 'Баннеры' };
+  const TITLES: Record<Part, string> = { money: EXCHANGE ? 'Оператор и курсы' : 'Цена, кошелёк и заявки', boxes: 'Боксы и звёзды', banners: 'Баннеры', visits: 'Посетители' };
   return (
     <div className="app admin">
       <header className="top"><strong>Админка МЕНЯЛЫ</strong><a className="chip" href="#">Открыть приложение</a></header>
       <p className="demo">Боксы действуют для всех. Баннеры пока только в этом браузере.</p>
       <div className="bd amenu">
-        {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной']] as const).map(([k, sub]) => (
+        {([['money', EXCHANGE ? 'Реквизиты, курсы, кэшбэк' : 'Цена звезды, приём заявок, выдача'], ['boxes', 'Цены, призы, шансы, вывод звёзд'], ['banners', 'Пять мест на главной'], ['visits', 'Кто заходил и кто купил']] as const).map(([k, sub]) => (
           <button key={k} type="button" className="abig" onClick={() => open(k)}><b>{TITLES[k]}</b><small>{sub}</small><i>›</i></button>))}
         {dirty && <p className="warn sm">Есть несохранённые изменения: откройте раздел и нажмите «Сохранить».</p>}
         <button className="ghost mini" onClick={reset}>{sureReset ? 'Точно? Боксы и баннеры станут как вначале' : 'Вернуть начальные значения'}</button>
@@ -170,6 +171,7 @@ export function Admin() {
         </section>}
             {saver}
           </> : <>{boxEditor(pick)}{saver}</>)}
+          {part === 'visits' && <Visitors />}
           {part === 'banners' && (pick === undefined
             ? f.banners.map((b, i) => item(i, b.title || `Баннер ${i + 1}`, b.link || 'без ссылки', b.on, () => setPick(i)))
             : <>{bannerEditor(pick)}{saver}</>)}

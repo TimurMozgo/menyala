@@ -155,9 +155,9 @@ function send(method, payload) {
  * Кто открыл приложение. Telegram подписывает эти данные токеном бота, поэтому чужой ID не подставить.
  * Возвращает ID или пустую строку.
  */
-function tgId(initData, maxAge) { // maxAge в секундах: для действий админа старая подпись не годится
+function tgUser(initData, maxAge) { // maxAge в секундах: для действий админа старая подпись не годится
   var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
-  if (!token || typeof initData !== 'string' || !initData || initData.length > 4096) return '';
+  if (!token || typeof initData !== 'string' || !initData || initData.length > 4096) return null;
   try {
     var hash = '', fields = {};
     initData.split('&').forEach(function (part) {
@@ -168,11 +168,15 @@ function tgId(initData, maxAge) { // maxAge в секундах: для дейс
     var secret = Utilities.computeHmacSha256Signature(token, 'WebAppData');
     var sign = Utilities.computeHmacSha256Signature(Utilities.newBlob(check).getBytes(), secret)
       .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
-    if (sign !== hash) return '';
-    if (maxAge && !(Date.now() / 1000 - Number(fields.auth_date) < maxAge)) return '';
-    var id = JSON.parse(fields.user).id;
-    return id % 1 === 0 && id > 0 ? String(id) : '';
-  } catch (e) { return ''; }
+    if (sign !== hash) return null;
+    if (maxAge && !(Date.now() / 1000 - Number(fields.auth_date) < maxAge)) return null;
+    var user = JSON.parse(fields.user);
+    return user.id % 1 === 0 && user.id > 0 ? user : null;
+  } catch (e) { return null; }
+}
+function tgId(initData, maxAge) {
+  var user = tgUser(initData, maxAge);
+  return user ? String(user.id) : '';
 }
 
 /** Запустите один раз из редактора: даёт разрешение на отправку и проверяет токен. */
@@ -211,6 +215,8 @@ function reward(o) {
   tidy();
   var stars = Number(o.stars);
   give(o.tg, stars * ALFA_PER_STAR, stars, o.no);
+  var seen = visits().filter(function (v) { return v.id === o.tg; })[0];
+  if (seen) { seen.bought += stars; putVisit(seen); }
   var friend = friends().filter(function (f) { return f.id === o.tg; })[0];
   if (!friend) return;
   give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, o.no);
@@ -221,9 +227,51 @@ function game() {
   var row = sheet('Настройки').getDataRange().getDisplayValues().filter(function (r) { return r[0] === 'game'; })[0];
   return row ? JSON.parse(row[1]) : GAME;
 }
-function saveGame(body, key) {
+/** Админа узнаём по ключу оператора или по подписи Telegram. */
+function adminOnly(body, key) {
   var secret = PropertiesService.getScriptProperties().getProperty('OPERATOR_KEY') || '';
   if (!(secret.length >= 16 && key === secret) && tgId(body.initData, 86400) !== String(ADMIN_ID)) { Utilities.sleep(1500); refuse('Это может только админ. Откройте из Telegram или войдите по ключу.'); }
+}
+
+/** Кто открывал бота и приложение: одна строка на человека. Админа не считаем. */
+var VISIT_COLS = ['ID', 'Кто', 'Первый раз', 'Последний раз', 'Открывал приложение, раз', 'Купил ★'];
+function visits() {
+  var s = sheet('Посещения');
+  if (!s) return [];
+  return s.getDataRange().getDisplayValues().slice(1).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), who: String(r[1]), first: unstamp(r[2]), last: unstamp(r[3]), visits: Number(r[4]) || 0, bought: Number(r[5]) || 0 };
+  });
+}
+function putVisit(v) {
+  var values = [v.id, v.who, stamp(v.first), stamp(v.last), v.visits, v.bought].map(String);
+  if (v.row) sheet('Посещения').getRange(v.row, 1, 1, values.length).setNumberFormat('@').setValues([values]);
+  else addRow('Посещения', values);
+}
+function visit(from, opened) {
+  var id = String(from.id), now = Date.now();
+  if (id === String(ADMIN_ID)) return;
+  if (!sheet('Посещения')) { SpreadsheetApp.getActive().insertSheet('Посещения'); addRow('Посещения', VISIT_COLS); }
+  var v = visits().filter(function (x) { return x.id === id; })[0];
+  if (!v) v = { row: 0, id: id, first: now, visits: 0, bought: orders().filter(function (o) { return o.tg === id && o.status === 'done'; }).reduce(function (sum, o) { return sum + Number(o.stars); }, 0) };
+  v.who = label(from.username, from.first_name, id);
+  v.last = now;
+  v.visits += opened;
+  putVisit(v);
+}
+function stats() {
+  var list = visits().sort(function (a, b) { return b.last - a.last; });
+  var day = stamp(Date.now()).slice(0, 10), week = Date.now() - 7 * 86400000;
+  return {
+    total: list.length,
+    today: list.filter(function (v) { return stamp(v.last).slice(0, 10) === day; }).length,
+    week: list.filter(function (v) { return v.last >= week; }).length,
+    buyers: list.filter(function (v) { return v.bought > 0; }).length,
+    people: list.slice(0, 200).map(function (v) { return { who: v.who, last: v.last, visits: v.visits, bought: v.bought }; }),
+  };
+}
+
+function saveGame(body, key) {
+  adminOnly(body, key);
   var bad = function () { refuse('Проверьте боксы: цены, призы и шансы (в каждом боксе 100%).'); };
   var positive = function (x) { return typeof x === 'number' && x > 0 && x <= 1000000; };
   if (!Array.isArray(body.boxes) || body.boxes.length !== 5 || !positive(body.alfaPerStar) || !(body.minWithdraw >= 15)) bad();
@@ -399,7 +447,7 @@ function hook(e) {
       cache.put('u' + update.update_id, '1', 21600);
       var lock = LockService.getScriptLock();
       lock.waitLock(20000);
-      try { addFriend(m.from, m.text.split(/\s+/)[1] || ''); } finally { lock.releaseLock(); }
+      try { addFriend(m.from, m.text.split(/\s+/)[1] || ''); visit(m.from, 0); } finally { lock.releaseLock(); }
       var from = m.text.split(/\s+/)[1] === 'barsetka' ? '&barsetka' : ''; // из игры сразу к бесплатному боксу
       send('sendMessage', { chat_id: String(m.chat.id), text: 'Добро пожаловать в «Менялу»! Здесь покупают звёзды Telegram за USDT.', reply_markup: JSON.stringify({ inline_keyboard: [[{ text: '⭐ Открыть Менялу', web_app: { url: SITE + '?v=7' + from } }]] }) });
     }
@@ -433,6 +481,8 @@ function route(path, body, key) {
   body = body || {};
   if (p[0] === 'config') { tidy(); var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
   if (p[0] === 'orders' && p.length === 1) return create(body);
+  if (p[0] === 'visit') { var user = tgUser(body.initData); if (user) visit(user, 1); return { ok: true }; }
+  if (p[0] === 'stats') { adminOnly(body, key); return stats(); }
   if (p[0] === 'wallet') return wallet(p, body);
   if (p[0] === 'game') return body.boxes ? saveGame(body, key) : game();
   if (p[0] === 'friends') {

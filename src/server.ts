@@ -70,3 +70,7 @@ export const openBox = (box: number): Promise<{ prize: Prize; wallet: Purse }> =
 export const exchangeStars = (): Promise<Purse> => call('/wallet/exchange', signed());
 export const getGame = (): Promise<Game> => call('/game', {});
 export const saveGame = (g: Game, key: string): Promise<Game> => call('/game', signed(g), key);
+/** Отмечает, что приложение открывали: сервер сам проверит, кто это. */
+export const sendVisit = (): Promise<unknown> => call('/visit', signed());
+export interface Stats { total: number; today: number; week: number; buyers: number; people: { who: string; last: number; visits: number; bought: number }[] }
+export const getStats = (key: string): Promise<Stats> => call('/stats', signed(), key);

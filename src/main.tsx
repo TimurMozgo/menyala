@@ -13,7 +13,7 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
+import { sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
 import { Decide } from './decide';
 import { username } from './check';
 import { UserPic } from './userpic';
@@ -254,7 +254,10 @@ const deep = /[?&]barsetka\b/.test(location.search);
 const first: Screen = deep ? 'boxes' : starsLink ? 'stars' : 'start';
 const ORDER: Record<Screen, number> = { start: 0, home: 1, swap: 2, pay: 3, check: 4, stars: 5, starpay: 5.5, boxes: 6, me: 7 };
 
+/** Один заход отмечаем один раз, даже если экран перерисовался. */
+let visited = false;
 function App() {
+  useEffect(() => { if (!visited && tg()?.initData) { visited = true; void sendVisit().catch(() => {}); } }, []);
   const [screen, setScreen] = useState<Screen>(first);
   // target: куда нажали (меню отзывается сразу), screen: что сейчас на экране, пока старый гаснет.
   const [target, setTarget] = useState<Screen>(first);
