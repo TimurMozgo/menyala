@@ -208,10 +208,13 @@ function give(tg, alfa, stars, why) {
 /** Кэшбэк и бонус за друга: только после выдачи звёзд, чтобы отклонённая заявка ничего не принесла. */
 function reward(o) {
   if (!o.tg) return;
+  tidy();
   var stars = Number(o.stars);
   give(o.tg, stars * ALFA_PER_STAR, stars, o.no);
   var friend = friends().filter(function (f) { return f.id === o.tg; })[0];
-  if (friend) give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, o.no);
+  if (!friend) return;
+  give(friend.ref, stars * ALFA_PER_FRIEND_STAR, 0, o.no);
+  sheet('Рефералы').getRange(friend.row, 4, 1, 2).setNumberFormat('@').setValues([[String(friend.bought + stars), String(friend.earned + stars * ALFA_PER_FRIEND_STAR)]]);
 }
 
 function game() {
@@ -335,31 +338,55 @@ function create(body) {
   };
   var mine = o.tg && friends().filter(function (f) { return f.id === o.tg; })[0];
   if (mine) o.ref = mine.ref;
-  addRow('Заявки', COLS.map(function (c) { return TIMES.indexOf(c) < 0 ? o[c] : stamp(o[c]); }));
+  addRow('Заявки', COLS.map(function (c) { return TIMES.indexOf(c) < 0 ? o[c] || '' : stamp(o[c]); }));
   return view(o);
 }
 
-/** Кто по чьей ссылке пришёл. Лист создаётся сам при первом приглашённом. */
-var FRIEND_COLS = ['id', 'ref', 'username', 'name', 'when'];
+/** Кто по чьей ссылке пришёл. Первые столбцы для человека, ID нужны скрипту. Лист создаётся сам. */
+var FRIEND_COLS = ['Когда пришёл', 'Кто пригласил', 'Кого пригласил', 'Друг купил ★', 'Начислено пригласившему ALFA', 'ID пригласившего', 'ID друга', 'username друга', 'Имя друга'];
 function friends() {
   var s = sheet('Рефералы');
   if (!s) return [];
-  return s.getDataRange().getDisplayValues().slice(1).map(function (r) {
-    var f = {};
-    FRIEND_COLS.forEach(function (c, k) { f[c] = String(r[k] || ''); });
-    f.when = unstamp(f.when);
-    return f;
+  return s.getDataRange().getDisplayValues().slice(1).map(function (r, i) {
+    return { row: i + 2, when: unstamp(r[0]), bought: Number(r[3]) || 0, earned: Number(String(r[4] || '').replace(',', '.')) || 0, ref: String(r[5] || ''), id: String(r[6] || ''), username: String(r[7] || ''), name: String(r[8] || '') };
   });
+}
+/** Имя пишет сам человек: без «=» и «+» в начале таблица не примет его за формулу. */
+function clean(name) { return String(name || '').replace(/^[\s=+]+/, '').slice(0, 40); }
+function label(username, name, id) {
+  var u = String(username || '').replace(/\W/g, ''), n = clean(name);
+  if (u) return '@' + u + (n && n !== u ? ' (' + n + ')' : '');
+  return n || 'ID ' + id;
+}
+/** Имя пригласившего спрашиваем у Telegram: по ссылке приходит только его ID. */
+function inviter(id) {
+  var token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+  try {
+    var data = JSON.parse(UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getChat', { method: 'post', payload: { chat_id: id }, muteHttpExceptions: true }).getContentText());
+    if (data.ok) return label(data.result.username, data.result.first_name, id);
+  } catch (e) { console.error('Telegram не назвал пригласившего'); }
+  return 'ID ' + id;
+}
+function friendRow(when, ref, id, username, name, who) {
+  return [stamp(when), who || inviter(ref), label(username, name, id), 0, 0, ref, id, username, name];
+}
+/** Один раз переписывает старый лист (id, ref, username, name, when) в понятный вид. */
+function tidy() {
+  var s = sheet('Рефералы');
+  if (!s) return;
+  var rows = s.getDataRange().getDisplayValues();
+  if (rows[0][0] !== 'id') return;
+  var next = [FRIEND_COLS].concat(rows.slice(1).map(function (r) { return friendRow(unstamp(r[4]), r[1], r[0], r[2], r[3]); }));
+  s.getRange(1, 1, next.length, FRIEND_COLS.length).setNumberFormat('@').setValues(next.map(function (r) { return r.map(String); }));
 }
 /** Засчитывается первое приглашение нового человека: своя ссылка и уже покупавшие не считаются. */
 function addFriend(from, arg) {
   var m = /^ref_(\d{4,15})$/.exec(arg), id = String(from.id);
   if (!m || m[1] === id) return;
+  tidy();
   if (friends().some(function (f) { return f.id === id; }) || orders().some(function (o) { return o.tg === id; })) return;
   if (!sheet('Рефералы')) { SpreadsheetApp.getActive().insertSheet('Рефералы'); addRow('Рефералы', FRIEND_COLS); }
-  // Имя пишет сам человек: без «=» и «+» в начале таблица не примет его за формулу.
-  var name = String(from.first_name || '').replace(/^[\s=+]+/, '').slice(0, 40);
-  addRow('Рефералы', [id, m[1], String(from.username || '').replace(/\W/g, ''), name, stamp(Date.now())]);
+  addRow('Рефералы', friendRow(Date.now(), m[1], id, String(from.username || '').replace(/\W/g, ''), clean(from.first_name)));
 }
 
 /** Сообщения боту присылает сам Telegram. Ответ через HtmlService: на обычный ответ скрипта Telegram шлёт сообщение повторно. */
@@ -404,7 +431,7 @@ function setBot() {
 function route(path, body, key) {
   var p = path.split('/').filter(String);
   body = body || {};
-  if (p[0] === 'config') { var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
+  if (p[0] === 'config') { tidy(); var c = settings(); return { starUsd: c.starUsd, minutes: c.minutes, operator: c.operator && tonAddress(c.wallet) }; }
   if (p[0] === 'orders' && p.length === 1) return create(body);
   if (p[0] === 'wallet') return wallet(p, body);
   if (p[0] === 'game') return body.boxes ? saveGame(body, key) : game();
