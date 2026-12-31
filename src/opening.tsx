@@ -43,7 +43,7 @@ export function Opening({ index, round, prize, auto, again, onAgain, onNext, onS
         <div className="numb">+{num(prize.amount, 4)}</div>
         <b>{prize.kind === 'STAR' ? 'звёзд ★' : KIND[prize.kind]}</b>
         {auto?.broke ? <>
-          <p><b>Халявный бабос закончился!</b></p>
+          <p><b>Халявный баблос закончился!</b></p>
           <button className="gold" onClick={onBuy}>Купить ещё звёзды</button>
           <button className="ghost" onClick={onBalance}>Посмотреть баланс</button>
         </> : (!auto || auto.over) && <button className="gold" onClick={onClose}>Забрать</button>}
