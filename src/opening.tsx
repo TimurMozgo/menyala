@@ -4,10 +4,10 @@ import { BOXES, KIND, num } from './data';
 import { feel, isMuted, playWin } from './fx';
 
 /** Автооткрытие: боксы идут один за другим, пока хватает ALFA или не нажали «Стоп». */
-export interface Auto { stop: boolean; over: boolean }
+export interface Auto { stop: boolean; over: boolean; broke?: boolean }
 
 /** Ролик братка, затем приз поверх последнего кадра. Приз выбирает и зачисляет сервер, пока идёт ролик. */
-export function Opening({ index, round, prize, auto, again, onAgain, onNext, onStop, onClose }: { index: number; round: number; prize?: Prize; auto?: Auto; again: string; onAgain(): void; onNext(): void; onStop(): void; onClose(): void }) {
+export function Opening({ index, round, prize, auto, again, onAgain, onNext, onStop, onClose, onBuy, onBalance }: { index: number; round: number; prize?: Prize; auto?: Auto; again: string; onAgain(): void; onNext(): void; onStop(): void; onClose(): void; onBuy(): void; onBalance(): void }) {
   const box = BOXES[index]!;
   const video = useRef<HTMLVideoElement>(null);
   const [done, setDone] = useState(false);
@@ -42,7 +42,11 @@ export function Opening({ index, round, prize, auto, again, onAgain, onNext, onS
         <div className="sp" />
         <div className="numb">+{num(prize.amount, 4)}</div>
         <b>{prize.kind === 'STAR' ? 'звёзд ★' : KIND[prize.kind]}</b>
-        {(!auto || auto.over) && <button className="gold" onClick={onClose}>Забрать</button>}
+        {auto?.broke ? <>
+          <p><b>Халявный бабос закончился!</b></p>
+          <button className="gold" onClick={onBuy}>Купить ещё звёзды</button>
+          <button className="ghost" onClick={onBalance}>Посмотреть баланс</button>
+        </> : (!auto || auto.over) && <button className="gold" onClick={onClose}>Забрать</button>}
         {!auto && again && <button className="ghost" onClick={onAgain}>{again}</button>}
       </div>}
       {auto && !auto.over && <button className="autostop" disabled={auto.stop} onClick={onStop}>{auto.stop ? 'Останавливаю…' : 'Стоп'}</button>}

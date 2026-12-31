@@ -329,7 +329,7 @@ function App() {
     const o = opening;
     if (!o?.auto) return;
     const next = [...BOXES.keys()].reverse().find((i) => i <= o.top && CFG.boxes[i]!.on && CFG.boxes[i]!.price > 0 && CFG.boxes[i]!.price <= wallet.alfa);
-    if (o.auto.stop || next === undefined) return setOpening({ ...o, auto: { ...o.auto, over: true } });
+    if (o.auto.stop || next === undefined) return setOpening({ ...o, auto: { ...o.auto, over: true, broke: next === undefined } });
     open(next, { run: o.run, top: o.top, auto: o.auto });
   };
   const again = () => {
@@ -386,7 +386,7 @@ function App() {
           : <p className="dim sm">Доплата звёздами: сегодня не больше {num(leftToday)} ★, а нужно {num(lackStars)} ★.</p>}
         {cheaper !== undefined && <button className="ghost" onClick={() => { setLack(undefined); setPicked(cheaper); }}>Открыть бокс подешевле</button>}
       </Sheet>}
-      {opening && <Opening key={opening.run} index={opening.box} round={opening.n} prize={opening.prize} auto={opening.auto} again={again()} onAgain={() => open(opening.box)} onNext={nextAuto} onStop={() => setOpening((o) => o?.auto && { ...o, auto: { ...o.auto, stop: true } })} onClose={() => setOpening(undefined)} />}
+      {opening && <Opening key={opening.run} index={opening.box} round={opening.n} prize={opening.prize} auto={opening.auto} again={again()} onAgain={() => open(opening.box)} onNext={nextAuto} onStop={() => setOpening((o) => o?.auto && { ...o, auto: { ...o.auto, stop: true } })} onClose={() => setOpening(undefined)} onBuy={() => { setOpening(undefined); go('stars'); }} onBalance={() => { setOpening(undefined); go('me'); }} />}
     </div>
   );
 }
