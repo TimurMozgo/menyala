@@ -81,7 +81,7 @@ function writes(path, body) {
   if (p[0] === 'operator' || p[0] === 'wallet') return p.length > 1;
   if (p[0] === 'admin') return !!body.decision;
   if (p[0] === 'game') return !!body.boxes;
-  return p[0] === 'visit';
+  return p[0] === 'visit' || p[0] === 'clients';
 }
 function reply(x) { return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON); }
 function refuse(message) { var e = new Error(message); e.refuse = true; throw e; }
@@ -120,7 +120,7 @@ function move(o, to, who) {
   put(sheet('Заявки').getRange(o.row, COLS.indexOf('updated') + 1), [[stamp(Date.now())]]);
   var by = who === 'client' ? o.client || 'Клиент' : who === 'server' ? 'Сервер (время вышло)' : 'Админ';
   log('Заявка №' + o.no + ': ' + STATUS_RU[to], by, o.stars + ' ★ для @' + o.username + ', ' + o.amount + ' USDT', o.tg);
-  if (to === 'done') reward(o); // из «done» переходов нет, значит начислим один раз
+  if (to === 'done') { reward(o); refreshClients(); } // из «done» переходов нет, значит начислим один раз
   return view(o);
 }
 /** Журнал читает человек: что случилось, кто и подробности. ID в конце на случай разбора. */
@@ -254,6 +254,55 @@ function reward(o) {
   put(sheet('Рефералы').getRange(friend.row, 4, 1, 2), [[friend.bought + stars, friend.earned + stars * ALFA_PER_FRIEND_STAR]]);
 }
 
+/**
+ * Итоги по каждому клиенту: покупки берём из «Заявок», ALFA и боксы из «Журнала».
+ * Считаем только выданные заявки. Себестоимость звезды на Fragment: 0.015 USDT.
+ */
+var STAR_COST = 0.015;
+var CLIENT_COLS = ['ID', 'Клиент', 'Покупок', 'Купил ★', 'Заплатил USDT', 'Кэшбэк ALFA', 'Бонус за друзей ALFA', 'Открыл боксов', 'Потратил на боксы ALFA', 'Выиграл в боксах ALFA', 'Выиграл в боксах ★', 'Обменял ★ на ALFA', 'Остаток ALFA', 'Остаток ★', 'Наш заработок USDT'];
+function clients() {
+  var all = {};
+  var of = function (id) {
+    return all[id] || (all[id] = { id: id, who: '', orders: 0, bought: 0, paid: 0, cashback: 0, bonus: 0, opened: 0, spent: 0, wonAlfa: 0, wonStars: 0, swapped: 0, alfa: 0, stars: 0 });
+  };
+  orders().forEach(function (o) {
+    if (o.status !== 'done' || !o.tg) return;
+    var c = of(o.tg);
+    c.orders++; c.bought += Number(o.stars); c.paid += Number(String(o.amount).replace(',', '.')); c.who = c.who || o.client;
+  });
+  var s = sheet('Журнал'), rows = s ? s.getDataRange().getDisplayValues().slice(1) : [];
+  rows.forEach(function (r) {
+    var what = String(r[1]), text = String(r[3]), id = String(r[4] || ''), m;
+    if (!id) return;
+    if (/^Кэшбэк/.test(what) && (m = /начислено ([\d.]+) ALFA/.exec(text))) of(id).cashback += Number(m[1]);
+    else if (/^Бонус за друга/.test(what) && (m = /начислено ([\d.]+) ALFA/.exec(text))) of(id).bonus += Number(m[1]);
+    else if (/^Открыл /.test(what) && (m = /выпало ([\d.]+) (ALFA|★)/.exec(text))) {
+      var c = of(id), price = /за ([\d.]+) ALFA/.exec(what);
+      c.opened++; c.spent += price ? Number(price[1]) : 0;
+      if (m[2] === '★') c.wonStars += Number(m[1]); else c.wonAlfa += Number(m[1]);
+    } else if (/^Обменял/.test(what) && (m = /^([\d.]+) ★/.exec(text))) of(id).swapped += Number(m[1]);
+  });
+  var round = function (x) { return Math.round(x * 1e4) / 1e4; };
+  return Object.keys(all).map(function (id) {
+    var c = all[id], w = purse(id);
+    c.alfa = w.alfa; c.stars = w.stars;
+    c.who = id === String(ADMIN_ID) ? 'Админ' : w.who || c.who || nameOf(id);
+    c.paid = round(c.paid);
+    c.profit = round(c.paid - (c.bought + c.wonStars) * STAR_COST);
+    return c;
+  }).sort(function (a, b) { return b.paid - a.paid || b.opened - a.opened; });
+}
+/** Лист «Клиенты» переписываем целиком. Числа пишем числами, чтобы их можно было складывать. */
+function writeClients(list) {
+  if (!sheet('Клиенты')) SpreadsheetApp.getActive().insertSheet('Клиенты');
+  var table = [CLIENT_COLS].concat(list.map(function (c) {
+    return ["'" + c.id, "'" + c.who, c.orders, c.bought, c.paid, c.cashback, c.bonus, c.opened, c.spent, c.wonAlfa, c.wonStars, c.swapped, c.alfa, c.stars, c.profit];
+  }));
+  sheet('Клиенты').getRange(1, 1, table.length, CLIENT_COLS.length).setValues(table);
+}
+/** Лист статистики не должен ломать покупку или бокс. */
+function refreshClients() { try { writeClients(clients()); } catch (e) { console.error(e); } }
+
 function game() {
   var row = sheet('Настройки').getDataRange().getDisplayValues().filter(function (r) { return r[0] === 'game'; })[0];
   return row ? JSON.parse(row[1]) : GAME;
@@ -347,6 +396,7 @@ function wallet(p, body) {
     if (won.kind === 'STAR') w.stars += won.amount; else w.alfa += won.amount;
     keep(w);
     log(box.price ? 'Открыл бокс за ' + box.price + ' ALFA' : 'Открыл бесплатный бокс', w.who, 'выпало ' + won.amount + (won.kind === 'STAR' ? ' ★' : ' ALFA'), me);
+    refreshClients();
     return { prize: won, wallet: show() };
   }
   if (p[1] === 'exchange') {
@@ -356,6 +406,7 @@ function wallet(p, body) {
     w.alfa += got; w.stars = 0;
     keep(w);
     log('Обменял звёзды на ALFA', w.who, spent + ' ★ обменяны на ' + got + ' ALFA', me);
+    refreshClients();
     return show();
   }
   refuse('Нет такого адреса.');
@@ -520,6 +571,7 @@ function route(path, body, key) {
   }
   if (p[0] === 'visit') { var user = tgUser(body.initData); if (user) visit(user, 1); return { ok: true }; }
   if (p[0] === 'stats') { adminOnly(body, key); return stats(); }
+  if (p[0] === 'clients') { adminOnly(body, key); var cl = clients(); writeClients(cl); return cl.slice(0, 200); }
   if (p[0] === 'wallet') return wallet(p, body);
   if (p[0] === 'game') return body.boxes ? saveGame(body, key) : game();
   if (p[0] === 'friends') {
