@@ -1,5 +1,6 @@
 import { CSSProperties, ReactNode, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Framed, levelOf, RankList, RANKS, RankUp, thresholds } from './ranks';
 import gang from './art/gang.webp';
 import operator from './art/op.webp';
 import coinBase from './art/coin_base.webp';
@@ -22,7 +23,7 @@ import { BuyStars, pastOrders, savedOrder, StarOrderScreen, starsLink, useShop }
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
 import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
-import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate, STAR_LEVELS } from './data';
+import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, num, rate } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Auto, Opening } from './opening';
 import { Withdraw } from './withdraw';
@@ -182,15 +183,15 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
   </div></>);
 }
 
-type Part = 'orders' | 'prizes' | 'friend' | 'more';
+type Part = 'ranks' | 'orders' | 'prizes' | 'friend' | 'more';
 function Me({ outs, apply, wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { outs: Out[]; apply(w: Purse): void; wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): Promise<string>; openOrder(): void; help(): void; back(): void }) {
   const [note, setNote] = useState('');
   const [mute, setMute] = useState(isMuted());
   const [part, setPart] = useState<Part>();
   const [list, setList] = useState<StarOrder[]>();
   const gifts = wallet.stars >= CFG.minWithdraw ? giftSet(wallet.stars) : [], total = gifts.reduce((a, b) => a + b, 0);
-  const levels = EXCHANGE ? LEVELS : STAR_LEVELS;
-  const level = levels.filter((x) => wallet.turnover >= x).length;
+  const level = levelOf(wallet.turnover);
+  const rank = RANKS[level - 1]!;
   const [invite, setInvite] = useState<Friends>();
   const [noLink, setNoLink] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
@@ -207,20 +208,22 @@ function Me({ outs, apply, wallet, openStar, order, expired, withdraw, exchange,
   }, [part]);
   const item = (p: Part, title: string, sub: string) => (
     <button type="button" className="pl menu" onClick={() => open(p)}><span><b>{title}</b><small>{sub}</small></span><i aria-hidden="true">›</i></button>);
-  const TITLES: Record<Part, string> = { orders: 'Мои заявки', prizes: 'Мои призы', friend: 'Приведи кента', more: 'Настройки' };
+  const TITLES: Record<Part, string> = { ranks: 'Мои звания', orders: 'Мои заявки', prizes: 'Мои призы', friend: 'Приведи кента', more: 'Настройки' };
   return (<><Top title="Мой кабинет" back={back} /><div className="bd">
     <div className="pl">
-      <div className="row start-row"><Ava /><b>{tgUser()?.first_name ?? 'Гость'}</b></div>
+      <div className="row rankhead"><Framed level={level}><Ava /></Framed><span><b>{tgUser()?.first_name ?? 'Гость'}</b><small>{rank.name}</small></span><img src={rank.item} alt="" /></div>
       <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно{EXCHANGE && `, ${short(wallet.gram)} GRAM`}</div></div>
-      <div className="chain" role="img" aria-label={`Уровень ${level} из 5`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 20}% 0 0)` }} /></div>
-      <div className="dim sm">Уровень {level}: {BOXES[level - 1]!.who}{level < 5 && `. До следующего ${EXCHANGE ? 'обменяй' : 'купи'} ${num(levels[level]! - wallet.turnover, 0)} ${EXCHANGE ? '₴' : '★'}`}</div>
+      <div className="chain" role="img" aria-label={`Уровень ${level} из ${RANKS.length}`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 100 / RANKS.length}% 0 0)` }} /></div>
+      <div className="dim sm">Уровень {level}: {rank.name}{level < RANKS.length && `. До следующего ${EXCHANGE ? 'обменяй' : 'купи'} ${num(thresholds[level]! - wallet.turnover, 0)} ${EXCHANGE ? '₴' : '★'}`}</div>
     </div>
+    {item('ranks', 'Мои звания', `${rank.name}, ${level} из ${RANKS.length}`)}
     {item('orders', TITLES.orders, count ? `Всего: ${count}` : 'Пока пусто')}
     {item('prizes', TITLES.prizes, `${num(wallet.stars)} ★ из боксов`)}
     {item('friend', TITLES.friend, 'Твоя ссылка для друзей')}
     {item('more', TITLES.more, 'Звук и обучалка')}
     {isOwner() && <a className="pl menu" href="#admin"><span><b>Админка</b><small>Видите только вы</small></span><i aria-hidden="true">›</i></a>}
     {part && <Sheet title={TITLES[part]} onClose={() => setPart(undefined)}>
+      {part === 'ranks' && <RankList turnover={wallet.turnover} />}
       {part === 'orders' && <>
         {order && <button className="pl row" onClick={openOrder}><span>Заявка №{order.no}</span><span className={order.done ? 'ok' : expired ? 'warn' : 'money'}>{order.done ? 'Выполнено' : expired ? 'Аннулирована' : 'В работе'}</span></button>}
         {!list ? <p className="dim">Загружаю…</p> : list.map((o) => <button key={o.id} className={`pl row order ${TONE[o.status]}`} onClick={() => openStar(o)}><span>№{o.no}, {num(o.stars)} ★</span><b>{STATUS[o.status]}</b></button>)}
@@ -369,6 +372,7 @@ function App() {
         <button className="avabtn" aria-label="Кабинет" aria-current={target === 'me' ? 'page' : undefined} onClick={() => go('me')}><Ava /></button>
       </nav>}
       {help && <Tutorial onClose={() => setHelp(false)} />}
+      <RankUp turnover={wallet.turnover} />
       {box && <Sheet title={`${box.name}: ${box.who}`} onClose={() => { setPicked(undefined); setBoxNote(''); }}>
         <img className="sheetart" src={box.cut} alt="" />
         <table><caption>Что может выпасть</caption><tbody>{CFG.boxes[picked!]!.prizes.map((x, i) => <tr key={i}><td>{num(x.amount, 4)} {KIND[x.kind]}</td><td>{num(x.chance)}%</td></tr>)}</tbody></table>
