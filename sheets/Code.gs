@@ -67,6 +67,7 @@ function doPost(e) {
     var result;
     try { result = route(path, q.body, String(q.key || '')); } finally { if (lock) lock.releaseLock(); }
     if (note && note.order) notify(note.order, note.receipt, note.from);
+    if (note && note.admin) send('sendMessage', note.admin);
     if (note && note.tg) send('sendMessage', { chat_id: note.tg, text: note.text });
     return reply(result);
   } catch (err) {
@@ -79,7 +80,7 @@ function writes(path, body) {
   var p = path.split('/').filter(String);
   if (p[0] === 'orders') return p.length !== 2;
   if (p[0] === 'operator' || p[0] === 'wallet') return p.length > 1;
-  if (p[0] === 'admin') return !!body.decision;
+  if (p[0] === 'admin') return !!body.decision; // просмотр заявок и выводов ничего не меняет
   if (p[0] === 'game') return !!body.boxes;
   return p[0] === 'visit' || p[0] === 'clients';
 }
@@ -258,11 +259,11 @@ function reward(o) {
  * Одна строка на человека: когда зашёл, кто пригласил, что купил, сколько получил кэшбэка и выиграл звёзд.
  * Покупки берём из «Заявок» (только выданные), ALFA и боксы из «Журнала».
  */
-var CLIENT_COLS = ['Кто', 'Первый раз зашёл', 'Кто пригласил', 'Купил ★', 'Потратил USDT', 'Кэшбэк за свои покупки ALFA', 'Кэшбэк за друзей ALFA', 'Потратил на боксы ALFA', 'Остаток ALFA', 'Выиграл из боксов ★', 'Обменял на ALFA ★', 'Осталось выдать ★', 'ID'];
+var CLIENT_COLS = ['Кто', 'Первый раз зашёл', 'Кто пригласил', 'Купил ★', 'Потратил USDT', 'Кэшбэк за свои покупки ALFA', 'Кэшбэк за друзей ALFA', 'Потратил на боксы ALFA', 'Остаток ALFA', 'Выиграл из боксов ★', 'Обменял на ALFA ★', 'Вывел ★', 'Осталось выдать ★', 'ID'];
 function clients() {
   var all = {};
   var of = function (id) {
-    return all[id] || (all[id] = { id: id, who: '', first: 0, ref: '', invitedBy: '', bought: 0, paid: 0, cashback: 0, bonus: 0, spent: 0, alfa: 0, wonStars: 0, swapped: 0, stars: 0 });
+    return all[id] || (all[id] = { id: id, who: '', first: 0, ref: '', invitedBy: '', bought: 0, paid: 0, cashback: 0, bonus: 0, spent: 0, alfa: 0, wonStars: 0, swapped: 0, out: 0, stars: 0 });
   };
   visits().forEach(function (v) { var c = of(v.id); c.who = v.who; c.first = v.first; });
   friends().forEach(function (f) {
@@ -289,6 +290,11 @@ function clients() {
   });
   var w = sheet('Кошельки');
   (w ? w.getDataRange().getDisplayValues().slice(1) : []).forEach(function (r) { var c = all[String(r[0])]; if (c) { c.alfa = Number(String(r[1]).replace(',', '.')) || 0; c.stars = Number(String(r[2]).replace(',', '.')) || 0; } });
+  outs().forEach(function (o) {
+    var c = all[o.tg];
+    if (!c) return;
+    if (o.status === 'done') c.out += o.stars; else if (o.status === 'wait') c.stars += o.stars; // ждёт отправки: всё ещё должны
+  });
   var list = Object.keys(all).map(function (id) {
     var c = all[id];
     c.who = id === String(ADMIN_ID) ? 'Админ' : c.who || nameOf(id);
@@ -302,7 +308,7 @@ function clients() {
 function writeClients(list) {
   if (!sheet('Клиенты')) SpreadsheetApp.getActive().insertSheet('Клиенты');
   var table = [CLIENT_COLS].concat(list.map(function (c) {
-    return ["'" + c.who, "'" + (c.first ? stamp(c.first).slice(0, 16) : ''), "'" + c.invitedBy, c.bought, c.paid, c.cashback, c.bonus, c.spent, c.alfa, c.wonStars, -c.swapped, c.stars, "'" + c.id];
+    return ["'" + c.who, "'" + (c.first ? stamp(c.first).slice(0, 16) : ''), "'" + c.invitedBy, c.bought, c.paid, c.cashback, c.bonus, c.spent, c.alfa, c.wonStars, -c.swapped, c.out, c.stars, "'" + c.id];
   }));
   sheet('Клиенты').clearContents(); // чтобы не оставались старые столбцы
   sheet('Клиенты').getRange(1, 1, table.length, CLIENT_COLS.length).setValues(table);
@@ -388,7 +394,7 @@ function wallet(p, body) {
   if (!user) refuse('Боксы и ALFA работают только внутри Telegram.');
   var me = String(user.id), g = game(), w = purse(me);
   w.who = label(user.username, user.first_name, me);
-  var show = function () { return { alfa: w.alfa, stars: w.stars, readyAt: w.readyAt, turnover: w.turnover, boxes: g.boxes, alfaPerStar: g.alfaPerStar, minWithdraw: g.minWithdraw }; };
+  var show = function () { return { outs: outs().filter(function (o) { return o.tg === me; }).slice(-5).reverse().map(outView), alfa: w.alfa, stars: w.stars, readyAt: w.readyAt, turnover: w.turnover, boxes: g.boxes, alfaPerStar: g.alfaPerStar, minWithdraw: g.minWithdraw }; };
   if (p.length === 1) return show();
   if (p[1] === 'open') {
     var box = g.boxes[body.box];
@@ -408,6 +414,7 @@ function wallet(p, body) {
     refreshClients();
     return { prize: won, wallet: show() };
   }
+  if (p[1] === 'withdraw') { withdraw(w, g.minWithdraw, body); return show(); }
   if (p[1] === 'exchange') {
     var got = Math.floor(w.stars * g.alfaPerStar);
     if (!got) refuse('Пока нечего менять.');
@@ -493,6 +500,56 @@ function friends() {
   });
 }
 /** Имя пишет сам человек: без «=» и «+» в начале таблица не примет его за формулу. */
+/**
+ * Вывод выигранных звёзд. Списываем сразу при заявке, чтобы их нельзя было ещё и обменять;
+ * админ отправляет звёзды через Fragment и отмечает «выдано», при отказе они возвращаются.
+ */
+var OUT_COLS = ['id', '№', 'Когда', 'ID клиента', 'Клиент', 'Получатель', 'Звёзд', 'Статус', 'Изменена'];
+var OUT_MIN = 50; // меньше на Fragment не купить
+function outs() {
+  var s = sheet('Выводы');
+  if (!s) return [];
+  return s.getDataRange().getDisplayValues().slice(1).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), no: Number(r[1]), created: unstamp(r[2]), tg: String(r[3]), who: String(r[4]), username: String(r[5]), stars: Number(r[6]) || 0, status: String(r[7]) };
+  }).filter(function (o) { return o.id; });
+}
+function outView(o) { return { id: o.id, no: o.no, created: o.created, who: o.who, username: o.username, stars: o.stars, status: o.status }; }
+function withdraw(w, min, body) {
+  var username = String(body.username || '').trim().replace(/^@/, '');
+  if (!/^[A-Za-z0-9_]{5,32}$/.test(username)) refuse('Укажите username получателя: от 5 до 32 латинских букв, цифр и «_».');
+  var stars = Math.floor(w.stars);
+  if (stars < Math.max(OUT_MIN, min)) refuse('Вывод от ' + Math.max(OUT_MIN, min) + ' ★.');
+  if (!sheet('Выводы')) { SpreadsheetApp.getActive().insertSheet('Выводы').hideSheet(); addRow('Выводы', OUT_COLS); }
+  var now = Date.now(), o = { id: Utilities.getUuid(), no: 1 + outs().length, created: now, tg: w.tg, who: w.who, username: username, stars: stars, status: 'wait' };
+  w.stars -= stars;
+  keep(w);
+  addRow('Выводы', [o.id, o.no, stamp(now), o.tg, o.who, o.username, o.stars, o.status, stamp(now)]);
+  log('Вывод №' + o.no + ': заявка', o.who, o.stars + ' ★ для @' + o.username, o.tg);
+  refreshClients();
+  note = { tg: o.tg, text: '⏳ Заявка на вывод №' + o.no + ' принята: ' + o.stars + ' ★ для @' + o.username + '. Напишем, когда отправим.', admin: {
+    chat_id: String(ADMIN_ID),
+    text: '⭐ Вывод звёзд №' + o.no + '\nКлиент: ' + o.who + ' · ID ' + o.tg + '\nОтправить: ' + o.stars + ' ★\nПолучатель: @' + o.username,
+    reply_markup: JSON.stringify({ inline_keyboard: [[{ text: 'Открыть выводы', web_app: { url: SITE + '?v=8#out' } }]] }),
+  } };
+}
+/** Список выводов для админа и решение по одному из них. */
+function payouts(id, body, key) {
+  adminOnly(body, key);
+  if (id) {
+    var o = outs().filter(function (x) { return x.id === id; })[0];
+    if (!o) refuse('Заявка на вывод не найдена.');
+    if (o.status !== 'wait') refuse('По этой заявке решение уже есть, обновите список.');
+    if (body.decision !== 'done' && body.decision !== 'reject') refuse('Нет такого решения.');
+    var done = body.decision === 'done';
+    o.status = done ? 'done' : 'rejected';
+    put(sheet('Выводы').getRange(o.row, 8, 1, 2), [[o.status, stamp(Date.now())]]);
+    if (!done) { var w = purse(o.tg); w.stars += o.stars; keep(w); }
+    log('Вывод №' + o.no + (done ? ': выдано' : ': отклонён'), 'Админ', o.stars + ' ★ для @' + o.username, o.tg);
+    refreshClients();
+    note = { tg: o.tg, text: done ? '✅ Отправили ' + o.stars + ' ★ на @' + o.username + '. Спасибо, что играете в «Меняле»!' : '❌ Вывод №' + o.no + ' отклонён. ' + o.stars + ' ★ вернулись на ваш баланс.' };
+  }
+  return outs().sort(function (a, b) { return (b.status === 'wait') - (a.status === 'wait') || b.created - a.created; }).slice(0, 100).map(outView);
+}
 function clean(name) { return String(name || '').replace(/^[\s=+]+/, '').slice(0, 40); }
 function label(username, name, id) {
   var u = String(username || '').replace(/\W/g, ''), n = clean(name);
@@ -606,6 +663,7 @@ function route(path, body, key) {
     refuse('С этой заявкой так уже нельзя.');
   }
   if (p[0] === 'admin' && p[1] === 'orders' && p.length === 3) return decide(p[2], body);
+  if (p[0] === 'admin' && p[1] === 'outs') return payouts(p[2], body, key);
   if (p[0] === 'operator') {
     // Хозяину ключ не нужен: его узнаём по подписи Telegram. Остальным только по ключу.
     if (tgId(body && body.initData, 86400) !== String(ADMIN_ID)) {

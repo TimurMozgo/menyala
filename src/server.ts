@@ -63,7 +63,10 @@ export interface Friends { link: string; friends: { name: string; username: stri
 export const getFriends = (): Promise<Friends> => call('/friends', { initData: webApp()?.initData });
 
 export interface Game { boxes: BoxConfig[]; alfaPerStar: number; minWithdraw: number }
-export interface Purse extends Game { alfa: number; stars: number; readyAt: number; turnover: number }
+export interface Out { id: string; no: number; created: number; who: string; username: string; stars: number; status: 'wait' | 'done' | 'rejected' }
+export const OUT_STATUS = { wait: 'Ждёт отправки', done: 'Отправлено', rejected: 'Отклонено' } as const;
+export const OUT_TONE = { wait: 'st-orange', done: 'st-green', rejected: 'st-red' } as const;
+export interface Purse extends Game { outs?: Out[]; alfa: number; stars: number; readyAt: number; turnover: number }
 const signed = (more?: object) => ({ initData: webApp()?.initData, ...more });
 export const getWallet = (): Promise<Purse> => call('/wallet', signed());
 export const openBox = (box: number): Promise<{ prize: Prize; wallet: Purse }> => call('/wallet/open', signed({ box }));
@@ -74,6 +77,12 @@ export const saveGame = (g: Game, key: string): Promise<Game> => call('/game', s
 export const sendVisit = (): Promise<unknown> => call('/visit', signed());
 export interface Stats { total: number; today: number; week: number; buyers: number; people: { who: string; last: number; visits: number; bought: number }[] }
 export const getStats = (key: string): Promise<Stats> => call('/stats', signed(), key);
-export interface Client { id: string; who: string; first: number; invitedBy: string; bought: number; paid: number; cashback: number; bonus: number; spent: number; alfa: number; wonStars: number; swapped: number; stars: number }
+export interface Client { id: string; who: string; first: number; invitedBy: string; bought: number; paid: number; cashback: number; bonus: number; spent: number; alfa: number; wonStars: number; swapped: number; out: number; stars: number }
 export const getClients = (key: string): Promise<Client[]> => call('/clients', signed(), key);
 export const getMine = (ids: string[]): Promise<StarOrder[]> => call('/mine', { ids });
+export const withdrawStars = async (username: string): Promise<Purse> => {
+  await allowBot();
+  return call('/wallet/withdraw', signed({ username }));
+};
+export const getOuts = (key: string): Promise<Out[]> => call('/admin/outs', signed(), key);
+export const decideOut = (key: string, id: string, decision: 'done' | 'reject'): Promise<Out[]> => call(`/admin/outs/${id}`, signed({ decision }), key);

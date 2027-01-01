@@ -51,6 +51,7 @@ export function Clients() {
           <div className="clblock star"><h3>Звёзды из боксов</h3>
             <Row k="Выиграл" v={`${num(c.wonStars)} ★`} />
             <Row k="Обменял на ALFA" v={c.swapped ? `−${num(c.swapped)} ★` : '0 ★'} />
+            <Row k="Вывел" v={`${num(c.out)} ★`} />
             <Row k="Осталось выдать" v={`${num(c.stars)} ★`} />
           </div>
           <p className="dim sm">ID {c.id}</p>

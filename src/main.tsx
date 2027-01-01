@@ -13,7 +13,7 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { getMine, sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE } from './server';
+import { getMine, sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE, Out } from './server';
 import { Decide } from './decide';
 import { poll } from './poll';
 import { username } from './check';
@@ -25,6 +25,8 @@ import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
 import { alfaPerUah, BOXES, Coin, COINS, draw, giftSet, KIND, LEVELS, num, rate, STAR_LEVELS } from './data';
 import { feel, isMuted, playWin, setMuted } from './fx';
 import { Auto, Opening } from './opening';
+import { Withdraw } from './withdraw';
+import { Payouts } from './payouts';
 import { AlfaCounter } from './counter';
 import { preload, Sheet, Top } from './ui';
 import { hasKey, isOwner } from './owner';
@@ -181,7 +183,7 @@ function Boxes({ wallet, wait, pick, back }: { wallet: Wallet; wait: string; pic
 }
 
 type Part = 'orders' | 'prizes' | 'friend' | 'more';
-function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): Promise<string>; openOrder(): void; help(): void; back(): void }) {
+function Me({ outs, apply, wallet, openStar, order, expired, withdraw, exchange, openOrder, help, back }: { outs: Out[]; apply(w: Purse): void; wallet: Wallet; openStar(o: StarOrder): void; order?: Order; expired: boolean; withdraw(): string; exchange(): Promise<string>; openOrder(): void; help(): void; back(): void }) {
   const [note, setNote] = useState('');
   const [mute, setMute] = useState(isMuted());
   const [part, setPart] = useState<Part>();
@@ -227,7 +229,7 @@ function Me({ wallet, openStar, order, expired, withdraw, exchange, openOrder, h
       {part === 'prizes' && <>
         <div className="big center">{num(wallet.stars)} ★</div>
         {wallet.stars >= 1 && <button className="ghost" onClick={() => { setNote('Секунду…'); void exchange().then(setNote); }}>Обменять {num(wallet.stars)} ★ на {num(Math.floor(wallet.stars * CFG.alfaPerStar))} ALFA</button>}
-        <button className="ghost" disabled={!EXCHANGE || !total} onClick={() => setNote(withdraw())}>{!EXCHANGE ? 'Вывод звёзд скоро откроем' : total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>
+        {!EXCHANGE ? <Withdraw stars={wallet.stars} min={CFG.minWithdraw} outs={outs} done={apply} /> : <button className="ghost" disabled={!total} onClick={() => setNote(withdraw())}>{total ? `Вывести ${num(total)} ★ подарками` : `До вывода ещё ${num(Math.max(0, CFG.minWithdraw - wallet.stars))} ★`}</button>}
       </>}
       {part === 'friend' && <>
         <p className="dim">{EXCHANGE ? `Бесплатный бокс за каждого друга и ${num(CFG.referral)}% ALFA с его покупок` : 'За каждую звезду, которую купит кореш, вам 1 ALFA.'}</p>
@@ -267,7 +269,8 @@ function App() {
   const [order, setOrder] = useState<Order>();
   const [wallet, setWallet] = useState<Wallet>(EMPTY);
   // Цены, призы и курс обмена тоже приходят с сервера: админка меняет их сразу для всех.
-  const apply = ({ boxes, alfaPerStar, minWithdraw, ...w }: Purse) => { Object.assign(CFG, { boxes, alfaPerStar, minWithdraw }); setWallet((old) => ({ ...old, ...w })); };
+  const [outs, setOuts] = useState<Out[]>([]);
+  const apply = ({ boxes, alfaPerStar, minWithdraw, outs: mine, ...w }: Purse) => { setOuts(mine ?? []); Object.assign(CFG, { boxes, alfaPerStar, minWithdraw }); setWallet((old) => ({ ...old, ...w })); };
   const [boxNote, setBoxNote] = useState('');
   const opened = useRef(false);
   const [picked, setPicked] = useState<number | undefined>(deep && CFG.boxes[0]!.on ? 0 : undefined);
@@ -357,7 +360,7 @@ function App() {
           : screen === 'boxes' ? <Boxes wallet={wallet} wait={wait} pick={setPicked} back={home} />
           : screen === 'stars' ? <BuyStars start={prefill} back={home} made={(o) => { setStar(o); go('starpay'); }} />
           : screen === 'starpay' && star ? <StarOrderScreen key={star.id} start={star} now={now} home={home} again={() => go('stars')} />
-          : <Me wallet={wallet} openStar={(o) => { setStar(o); go('starpay'); }} help={() => setHelp(true)} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
+          : <Me outs={outs} apply={apply} wallet={wallet} openStar={(o) => { setStar(o); go('starpay'); }} help={() => setHelp(true)} order={order} expired={!!order && !order.receipt && order.deadline <= now} back={home} openOrder={() => go(order!.done || order!.receipt ? 'check' : 'pay')}
               withdraw={() => { const sum = giftSet(wallet.stars).reduce((a, b) => a + b, 0); setWallet((w) => ({ ...w, stars: w.stars - sum })); return `Макет: в настоящем боте придут подарки на ${sum} ★.`; }}
               exchange={() => { const before = wallet.alfa; return exchangeStars().then((w) => { apply(w); return `Зачислено ${num(w.alfa - before)} ALFA.`; }, (e) => (e instanceof Error ? e.message : 'Не получилось.')); }} />}
       </main>
@@ -405,6 +408,7 @@ function Root() {
   // Из кнопки бота Telegram дописывает к адресу свои данные: «#operator&tgWebAppData=…».
   const page = hash.split(/[&?]/)[0]!;
   if (page === '#admin') return isOwner() || hasKey() ? <Admin /> : <Operator entered={() => seen((n) => n + 1)} />;
+  if (page === '#out') return <div className="app admin"><header className="top"><strong>Вывод звёзд</strong><a className="chip" href="#admin">Админка</a></header><div className="bd"><Payouts /></div></div>;
   const act = /^#(ok|no)-([0-9a-f-]{36})$/.exec(page);
   if (act) return <Decide id={act[2]!} reject={act[1] === 'no'} />;
   return page === '#operator' ? <Operator /> : <App />;
