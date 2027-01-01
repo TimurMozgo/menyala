@@ -55,7 +55,7 @@ function Field({ label, unit, children }: { label: string; unit?: ReactNode; chi
 }
 function Start({ go }: { go(): void }) {
   return (<div className="start">
-    <div className="hero"><h1 className="neon">МЕНЯЛА</h1><p>обмен по-пацански</p><img src={gang} alt="Пятеро братков: Шнырь, Пацан, Бригадир, Здоровяк и Авторитет" /></div>
+    <div className="hero"><h1 className="neon">МЕНЯЛА</h1><p>обмен по-пацански</p><img src={gang} alt="Пятеро братков: Малой, Пацан, Бригадир, Здоровяк и Авторитет" /></div>
     <button className="gold" onClick={go}>Заходи</button>
   </div>);
 }

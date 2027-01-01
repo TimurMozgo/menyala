@@ -18,7 +18,7 @@ import { gramPrice } from './live';
 
 /** Пять боксов: предмет на витрине, браток и его ролик внутри. */
 export const BOXES = [
-  { name: 'Барсетка', who: 'Шнырь', doing: 'Шнырь заглядывает в барсетку', color: '#2e9e8f', art: box1, cut: cut1, poster: poster1, video: 'video/box1.mp4' },
+  { name: 'Барсетка', who: 'Малой', doing: 'Малой заглядывает в барсетку', color: '#2e9e8f', art: box1, cut: cut1, poster: poster1, video: 'video/box1.mp4' },
   { name: 'Баул', who: 'Пацан', doing: 'Пацан рвёт молнию', color: '#8b5cd6', art: box2, cut: cut2, poster: poster2, video: 'video/box2.mp4' },
   { name: 'Дипломат', who: 'Бригадир', doing: 'Бригадир вскрывает дипломат', color: '#c9992e', art: box3, cut: cut3, poster: poster3, video: 'video/box3.mp4' },
   { name: 'Сейф', who: 'Здоровяк', doing: 'Здоровяк берётся за кувалду', color: '#d97b29', art: box4, cut: cut4, poster: poster4, video: 'video/box4.mp4' },
