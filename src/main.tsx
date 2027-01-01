@@ -14,12 +14,12 @@ import chain from './art/chain.webp';
 import chainOff from './art/chain_off.webp';
 import { Admin } from './admin';
 import { Operator } from './operator';
-import { getMine, sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE, Out } from './server';
+import { sendVisit, exchangeStars, Friends, getFriends, getOrder, getWallet, openBox, Purse, StarOrder, STATUS, TONE, Out } from './server';
 import { Decide } from './decide';
 import { poll } from './poll';
 import { username } from './check';
 import { UserPic } from './userpic';
-import { BuyStars, pastOrders, savedOrder, StarOrderScreen, starsLink, useShop } from './stars';
+import { BuyStars, pastOrders, savedOrder, syncOrders, StarOrderScreen, starsLink, useShop } from './stars';
 import { Carousel } from './banners';
 import { addressHint, cardNumber, maskCard, maskTon, tonAddress } from './check';
 import { ALFA_PER_BOUGHT_STAR, CFG, EXCHANGE, Prize } from './config';
@@ -195,16 +195,19 @@ function Me({ outs, apply, wallet, openStar, order, expired, withdraw, exchange,
   const [invite, setInvite] = useState<Friends>();
   const [noLink, setNoLink] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const [, setSynced] = useState(0);
+  // Счётчик берём из памяти телефона, поэтому при входе сверяем её с сервером.
+  useEffect(() => { void syncOrders().then(() => setSynced(1), () => {}); }, []);
   const count = pastOrders().length + (order ? 1 : 0);
   const open = (p: Part) => {
     feel('tap'); setNote(''); setPart(p);
     if (p === 'friend') { setNoLink(''); void getFriends().then(setInvite, (e) => setNoLink(e instanceof Error ? e.message : 'Не получилось, попробуйте позже.')); }
-    if (p === 'orders') void getMine(pastOrders()).then(setList, () => setList([]));
+    if (p === 'orders') void syncOrders().then(setList, () => setList([]));
   };
   // Пока список открыт, статусы обновляются сами: плашка меняет цвет без перезахода.
   useEffect(() => {
     if (part !== 'orders') return;
-    return poll(() => getMine(pastOrders()).then((got) => { if (got.length) setList(got); }), 15_000);
+    return poll(() => syncOrders().then(setList), 15_000);
   }, [part]);
   const item = (p: Part, title: string, sub: string) => (
     <button type="button" className="pl menu" onClick={() => open(p)}><span><b>{title}</b><small>{sub}</small></span><i aria-hidden="true">›</i></button>);

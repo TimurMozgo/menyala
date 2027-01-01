@@ -6,7 +6,7 @@ import { username } from './check';
 import { ALFA_PER_BOUGHT_STAR } from './config';
 import { num } from './data';
 import { feel, playWin } from './fx';
-import { cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS, TONE } from './server';
+import { getMine, cancelOrder, createOrder, getOrder, getShop, paidOrder, Shop, StarOrder, STATUS, TONE } from './server';
 import { Sheet, Top } from './ui';
 import { UserPic } from './userpic';
 import { shrinkReceipt } from './receipt';
@@ -28,6 +28,17 @@ export const settleOrder = (id: string) => { try { localStorage.setItem(OPEN, JS
 const PAST = 'menyala-star-history';
 export const pastOrders = (): string[] => {
   try { const list: string[] = JSON.parse(localStorage.getItem(PAST) ?? '[]'); const last = savedOrder(); return last && !list.includes(last) ? [last, ...list] : list; } catch { return []; }
+};
+/** Сервер ответил, а части заявок у него нет (их стёрли): забываем и на телефоне. */
+export const syncOrders = async (): Promise<StarOrder[]> => {
+  const asked = pastOrders(), found = asked.length ? await getMine(asked) : [];
+  const gone = asked.filter((id) => !found.some((o) => o.id === id));
+  if (gone.length) try {
+    localStorage.setItem(PAST, JSON.stringify(pastOrders().filter((id) => !gone.includes(id))));
+    if (gone.includes(savedOrder())) localStorage.removeItem(ID);
+    localStorage.setItem(OPEN, JSON.stringify(openOrders().filter((id) => !gone.includes(id))));
+  } catch { /* приватный режим */ }
+  return found;
 };
 const remember = (id: string) => { try { localStorage.setItem(PAST, JSON.stringify([id, ...pastOrders().filter((x) => x !== id)].slice(0, 20))); localStorage.setItem(ID, id); localStorage.setItem(OPEN, JSON.stringify([...openOrders(), id].slice(-20))); } catch { /* заявка видна, пока открыта страница */ } };
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Не получилось, попробуйте ещё раз.');
