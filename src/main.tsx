@@ -211,7 +211,7 @@ function Me({ outs, apply, wallet, openStar, order, expired, withdraw, exchange,
   const TITLES: Record<Part, string> = { ranks: 'Мои звания', orders: 'Мои заявки', prizes: 'Мои призы', friend: 'Приведи кента', more: 'Настройки' };
   return (<><Top title="Мой кабинет" back={back} /><div className="bd">
     <div className="pl">
-      <div className="row rankhead"><Framed level={level}><Ava /></Framed><span><b>{tgUser()?.first_name ?? 'Гость'}</b><small>{rank.name}</small></span><img src={rank.item} alt="" /></div>
+      <div className="row rankhead"><Framed level={level}><Ava /></Framed><span><b>{tgUser()?.first_name ?? 'Гость'}</b><small>{rank.name}</small></span><img src={rank.money} alt="" /></div>
       <div><div className="big">{num(wallet.alfa)} ALFA</div><div className="dim">{num(wallet.stars)} ★ выиграно{EXCHANGE && `, ${short(wallet.gram)} GRAM`}</div></div>
       <div className="chain" role="img" aria-label={`Уровень ${level} из ${RANKS.length}`}><img src={chainOff} alt="" /><img src={chain} alt="" style={{ clipPath: `inset(0 ${100 - level * 100 / RANKS.length}% 0 0)` }} /></div>
       <div className="dim sm">Уровень {level}: {rank.name}{level < RANKS.length && `. До следующего ${EXCHANGE ? 'обменяй' : 'купи'} ${num(thresholds[level]! - wallet.turnover, 0)} ${EXCHANGE ? '₴' : '★'}`}</div>

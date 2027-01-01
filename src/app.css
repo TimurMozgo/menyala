@@ -375,7 +375,7 @@ a.pl.menu{display:flex;color:inherit;text-decoration:none}
 .framed .ava{width:50%;height:50%;border:0;box-shadow:none}
 .rankhead{align-items:center;justify-content:flex-start;gap:4px;margin:-14px 0 -10px -20px}
 .rankhead span:not(.framed):not(.ava){display:flex;flex-direction:column;min-width:0}.rankhead small{color:#ffd97a;font:700 18px Oswald,sans-serif}
-.rankhead>img{width:60px;height:60px;object-fit:contain;margin-left:auto}
+.rankhead>img{width:84px;height:84px;object-fit:contain;margin-left:auto}
 .pl.rank{display:flex;flex-direction:row;align-items:center;gap:14px;text-align:left}.rank img{width:52px;height:52px;object-fit:contain}
 .rank span{display:flex;flex-direction:column;flex:1}
 .rank.locked{filter:grayscale(1);opacity:.55}.pl.rank.now{box-shadow:0 0 0 2px #ffd97a,0 0 16px #ffd97a66}
@@ -383,3 +383,5 @@ a.pl.menu{display:flex;color:inherit;text-decoration:none}
 .rankup b{font:700 30px Oswald,sans-serif;color:#ffd97a}
 .rankup .framed{width:240px;height:240px;animation:rankin .6s cubic-bezier(.2,1.6,.4,1)}.rankup .framed>img:first-child{object-fit:contain;border-radius:0}
 @keyframes rankin{from{transform:scale(.2) rotate(-40deg);opacity:0}to{transform:none;opacity:1}}
+.pl.rank img{width:60px;height:60px}.pl.rank img.thing{width:40px;height:40px}
+.rankup .money{width:170px;height:170px;object-fit:contain}
